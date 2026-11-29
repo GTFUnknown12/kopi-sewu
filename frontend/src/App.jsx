@@ -1,9 +1,12 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider } from './lib/auth.jsx';
-import Login from './pages/Login.jsx';
-import AdminLayout from './layouts/AdminLayout.jsx';
-import Dashboard from './pages/admin/Dashboard.jsx';
-import StaffPortal from './pages/StaffPlaceholder.jsx';
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./lib/auth.jsx";
+import Login from "./pages/Login.jsx";
+import AdminLayout from "./layouts/AdminLayout.jsx";
+import Dashboard from "./pages/admin/Dashboard.jsx";
+import Fleet from "./pages/admin/Fleet.jsx";
+import Reports from "./pages/admin/Reports.jsx";
+import StaffPortal from "./pages/Staff.jsx";
+import DevicePreview from "./pages/DevicePreview.jsx";
 
 export default function App() {
   return (
@@ -13,8 +16,11 @@ export default function App() {
           <Route path="/" element={<Login />} />
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<Dashboard />} />
+            <Route path="gerobak" element={<Fleet />} />
+            <Route path="laporan" element={<Reports />} />
           </Route>
           <Route path="/staf" element={<StaffPortal />} />
+          <Route path="/pratinjau" element={<DevicePreview />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

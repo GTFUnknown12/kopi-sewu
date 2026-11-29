@@ -2,21 +2,124 @@
 
 /* Design System Figma "Kopi Sewu / Web UI Kit" */
 @theme {
-  --color-espresso: #3E2723;
-  --color-dark: #2C1E16;
-  --color-cream: #FAF6F0;
-  --color-sand: #F3ECE1;
-  --color-amber: #E67E22;
-  --color-amber-soft: #FDEBD7;
-  --color-emerald: #27AE60;
-  --color-emerald-soft: #E6F6EC;
-  --color-red: #E74C3C;
-  --color-red-soft: #FDECEA;
-  --color-muted: #7A6A60;
+  --color-espresso: #3e2723;
+  --color-dark: #2c1e16;
+  --color-cream: #faf6f0;
+  --color-sand: #f3ece1;
+  --color-amber: #e67e22;
+  --color-amber-soft: #fdebd7;
+  --color-emerald: #27ae60;
+  --color-emerald-soft: #e6f6ec;
+  --color-red: #e74c3c;
+  --color-red-soft: #fdecea;
+  --color-muted: #7a6a60;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Fraunces", Georgia, serif;
   --radius-card: 20px;
 }
 
-body { @apply bg-cream font-sans text-dark antialiased; }
-h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 700; }
+body {
+  @apply bg-cream font-sans text-dark antialiased;
+}
+h1,
+h2,
+h3,
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+/* untuk animasi muncul */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .anim-rise {
+    animation: rise 0.35s ease-out both;
+  }
+}
+
+@theme {
+  --color-espresso-raised: #4a332c;
+  --color-espresso-line: #5a423a;
+  --color-espresso-muted: #d9c7b8;
+  --color-amber-deep: #a85a0b;
+  --color-line: #eadfce;
+  --breakpoint-xs: 23.75rem; /* 380px: HP "normal" ke atas */
+  --shadow-card:
+    0 1px 2px rgba(62, 39, 35, 0.06), 0 10px 28px -16px rgba(62, 39, 35, 0.22);
+  --shadow-float: 0 16px 40px -12px rgba(62, 39, 35, 0.35);
+  --shadow-cta: 0 12px 24px -10px rgba(230, 126, 34, 0.65);
+}
+
+@utility bg-gradient-amber {
+  background-image: linear-gradient(135deg, #f5a042, #e8751f);
+}
+@utility bg-gradient-espresso {
+  background-image: linear-gradient(160deg, #4a2f29, #2c1e16);
+}
+@utility bean-ambience {
+  background-color: var(--color-cream);
+  background-image:
+    radial-gradient(
+      ellipse 60% 50% at 12% 10%,
+      rgba(230, 126, 34, 0.16),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 55% 45% at 92% 95%,
+      rgba(62, 39, 35, 0.14),
+      transparent 70%
+    ),
+    radial-gradient(rgba(62, 39, 35, 0.09) 1px, transparent 1.4px);
+  background-size:
+    100% 100%,
+    100% 100%,
+    18px 18px;
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .anim-drop {
+    animation: drop-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  .anim-sheet {
+    animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}

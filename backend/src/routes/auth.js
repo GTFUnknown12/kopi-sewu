@@ -1,0 +1,108 @@
+import { Router } from "express";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { z } from "zod";
+import { env } from "../config/env.js";
+import { query } from "../db/pool.js";
+import auth from "../middleware/authMiddleware.js";
+
+const router = Router();
+
+const loginSchema = z.object({
+  username: z.string().trim().min(1, "Username wajib diisi").max(40),
+  password: z.string().min(1, "Kata sandi wajib diisi").max(200),
+});
+
+const publicUser = (u) => ({
+  user_id: u.user_id,
+  full_name: u.full_name,
+  username: u.username,
+  role: u.role,
+  assigned_cart_id: u.assigned_cart_id,
+});
+
+// POST /api/v1/auth/login
+router.post("/login", async (req, res, next) => {
+  try {
+    const parsed = loginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({
+          error: "VALIDATION_ERROR",
+          message: parsed.error.issues[0].message,
+        });
+    }
+    if (!env.jwtSecret) {
+      return res
+        .status(500)
+        .json({
+          error: "INTERNAL_ERROR",
+          message: "Server belum dikonfigurasi (JWT_SECRET)",
+        });
+    }
+    const { username, password } = parsed.data;
+
+    const { rows } = await query(
+      `SELECT user_id, full_name, username, password_hash, role, assigned_cart_id, is_account_active
+         FROM users WHERE username = $1`,
+      [username],
+    );
+    const u = rows[0];
+    // Pesan sengaja sama untuk "user tidak ada" dan "sandi salah" (anti user-enumeration).
+    const ok = u && (await bcrypt.compare(password, u.password_hash));
+    if (!ok) {
+      return res
+        .status(401)
+        .json({
+          error: "INVALID_CREDENTIALS",
+          message: "Username atau kata sandi salah.",
+        });
+    }
+    if (!u.is_account_active) {
+      return res
+        .status(403)
+        .json({
+          error: "ACCOUNT_DISABLED",
+          message: "Akun dinonaktifkan. Hubungi admin Kopi Sewu.",
+        });
+    }
+
+    const token = jwt.sign(
+      {
+        user_id: u.user_id,
+        role: u.role,
+        assigned_cart_id: u.assigned_cart_id,
+      },
+      env.jwtSecret,
+      { expiresIn: env.jwtExpiresIn },
+    );
+    res.json({ token, user: publicUser(u) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// GET /api/v1/auth/me  (memvalidasi token & mengambil profil terkini)
+router.get("/me", auth.verifyToken, async (req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT user_id, full_name, username, role, assigned_cart_id, is_account_active
+         FROM users WHERE user_id = $1`,
+      [req.user.user_id],
+    );
+    if (!rows[0] || !rows[0].is_account_active) {
+      return res
+        .status(401)
+        .json({
+          error: "TOKEN_INVALID",
+          message: "Akun tidak ditemukan atau nonaktif",
+        });
+    }
+    res.json({ user: publicUser(rows[0]) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+export default router;
