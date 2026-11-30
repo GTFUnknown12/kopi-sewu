@@ -18,6 +18,8 @@ export const EP = {
   // Operasional admin: BELUM ada -> placeholder di lib/adminData.js
   fleet: "/admin/fleet",
   recentTx: (limit = 4) => `/admin/transactions/recent?limit=${limit}`,
+  staffAccounts: "/admin/staff",
+  staffAccount: (userId) => `/admin/staff/${userId}`,
   staffGps: (staffId) => `/admin/staff/${staffId}/gps`,
   // Portal staf: BELUM ada -> placeholder di lib/staffData.js
   menu: "/menu",
@@ -96,6 +98,16 @@ export const REGISTRY = [
     owner: "Backend",
     ui: "Dasbor: transaksi terbaru",
     source: "transactions hari ini",
+    placeholder: true,
+    test: "get",
+  },
+  {
+    id: "staffAccounts",
+    method: "GET",
+    path: EP.staffAccounts,
+    owner: "Backend",
+    ui: "Admin: daftar akun staf (POST tambah, DELETE hapus)",
+    source: "users(role=staff) + carts",
     placeholder: true,
     test: "get",
   },

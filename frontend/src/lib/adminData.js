@@ -179,3 +179,26 @@ export const RECENT_TX_PLACEHOLDER = {
     },
   ],
 };
+
+/* GET /api/v1/admin/staff -> { staff: [{ user_id: "STF-001", full_name, username, assigned_cart_id, cart_name, is_account_active, created_at }], carts: [{ cart_id, cart_name }] }
+ * POST /api/v1/admin/staff  body { full_name, username, password, assigned_cart_id } -> 201 { staff }
+ * DELETE /api/v1/admin/staff/:user_id -> { user_id, mode: 'deleted'|'deactivated', message }
+ * Contoh di bawah hanya tampil selama endpoint belum ada. Tanpa nomor HP / kata sandi. */
+export const STAFF_PLACEHOLDER = [
+  {
+    user_id: "STF-001",
+    full_name: "Staf Contoh 1",
+    username: "staf.contoh1",
+    assigned_cart_id: "CRT-01",
+    cart_name: "Gerobak Sewu 01",
+    is_account_active: true,
+  },
+  {
+    user_id: "STF-002",
+    full_name: "Staf Contoh 2",
+    username: "staf.contoh2",
+    assigned_cart_id: "CRT-02",
+    cart_name: "Gerobak Sewu 02",
+    is_account_active: true,
+  },
+];

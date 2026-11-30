@@ -2,6 +2,7 @@ import { useState } from "react";
 import Card from "../../components/Card.jsx";
 import Kpi from "../../components/Kpi.jsx";
 import GpsToggle from "../../components/GpsToggle.jsx";
+import StaffAccounts from "../../components/StaffAccounts.jsx";
 import PlaceholderBadge from "../../components/PlaceholderBadge.jsx";
 import { LoadState, PageHeader, Pill, SegTabs } from "../../components/ui.jsx";
 import { FLEET_PLACEHOLDER, useResource } from "../../lib/adminData.js";
@@ -261,6 +262,8 @@ export default function Fleet() {
           </table>
         </div>
       </Card>
+
+      <StaffAccounts carts={carts} />
     </div>
   );
 }

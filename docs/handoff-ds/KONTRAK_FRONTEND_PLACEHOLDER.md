@@ -155,3 +155,19 @@ Express meneruskan ke FastAPI `POST /chat`. Frontend **tidak pernah** memanggil 
 - Timeout/rate limit: balas 5xx atau `fallback_used: true`. UI menampilkan pesan ramah dan tabel rekap statis tetap tersedia.
 - 404/501 → UI menampilkan "Jawaban contoh" (placeholder).
 - File yang perlu disentuh tim AI di frontend: **hanya** `lib/aiChat.js` (kontrak) dan `components/AiPanel.jsx` (tampilan chat) bila ingin menambah fitur.
+
+## Kelola akun staf (admin)
+
+Semua butuh `Authorization: Bearer <token>` role `admin`. Implementasi usulan: `backend/src/routes/staff.js`.
+
+| Method | Path                           | Body                                                  | Respons sukses                                                                                                                                                                                               |
+| ------ | ------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/api/v1/admin/staff`          | -                                                     | `200 { staff: [{ user_id, full_name, username, assigned_cart_id, cart_name, is_account_active, created_at }], carts: [{ cart_id, cart_name }] }` (hanya staf aktif; `carts` dari tabel carts untuk dropdown) |
+| POST   | `/api/v1/admin/staff`          | `{ full_name, username, password, assigned_cart_id }` | `201 { staff }`                                                                                                                                                                                              |
+| DELETE | `/api/v1/admin/staff/:user_id` | -                                                     | `200 { user_id, mode: "deleted" \| "deactivated", message }`                                                                                                                                                 |
+
+Error: `400 VALIDATION_ERROR` (nama kosong, username 3–40 karakter `A-Za-z0-9._-`, sandi 8–72 karakter, gerobak tidak ada), `409 CONFLICT` (username dipakai), `404 NOT_FOUND` (bukan akun staf), `401/403` seperti biasa. Respons tidak pernah memuat `password_hash`.
+
+ID staf baru berformat tetap `STF-001`, `STF-002`, … (lanjut dari nomor terbesar). Akun lama (mis. `USR-…`) tetap apa adanya.
+
+Aturan hapus: staf tanpa riwayat shift/transaksi dihapus permanen; yang punya riwayat hanya dinonaktifkan (`is_account_active = false`) supaya data penjualan tetap utuh. Login akun nonaktif sudah ditolak 403 oleh `/auth/login`.

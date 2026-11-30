@@ -2,6 +2,7 @@ import { Router } from "express";
 import health from "./health.js";
 import auth from "./auth.js";
 import dashboard from "./dashboard.js";
+import staff from "./staff.js";
 import authMw from "../middleware/authMiddleware.js";
 
 const router = Router();
@@ -13,6 +14,12 @@ router.use(
   authMw.requireRole("admin"),
   dashboard,
 ); // khusus admin
+router.use(
+  "/admin/staff",
+  authMw.verifyToken,
+  authMw.requireRole("admin"),
+  staff,
+); // kelola akun staf (admin)
 // Berikutnya (lihat docs/KONTRAK_API.md): /carts/active (publik), /menu, /shifts, /transactions, /ai/chat, /export
 
 export default router;
