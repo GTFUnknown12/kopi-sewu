@@ -11,7 +11,17 @@ import {
 } from "recharts";
 import Card from "../../components/Card.jsx";
 import Kpi from "../../components/Kpi.jsx";
+import Icon from "../../components/Icon.jsx";
+import {
+  ChartTip,
+  LoadState,
+  PageHeader,
+  Pill,
+  SegTabs,
+  btnGhost,
+} from "../../components/ui.jsx";
 import { useApi } from "../../lib/useApi.js";
+import { EP } from "../../lib/endpoints.js";
 import { downloadCsv } from "../../lib/csv.js";
 import { cartLabel, num, persen, ringkas, rupiah } from "../../lib/format.js";
 
@@ -31,10 +41,10 @@ const BULAN = [
 ];
 const bulan = (m) => BULAN[Number(m.slice(5, 7)) - 1];
 const STATUS = {
-  cocok: ["Cocok", "bg-emerald-soft text-emerald"],
-  perlu_cek: ["Perlu cek", "bg-amber-soft text-amber"],
-  selisih_tinggi: ["Selisih tinggi", "bg-red-soft text-red"],
-  data_tidak_lengkap: ["Data tidak lengkap", "bg-sand text-muted"],
+  cocok: ["Cocok", "ok"],
+  perlu_cek: ["Perlu cek", "warn"],
+  selisih_tinggi: ["Selisih tinggi", "bad"],
+  data_tidak_lengkap: ["Data tidak lengkap", "muted"],
 };
 const CART_COLS = [
   {
@@ -58,26 +68,18 @@ const DAY_COLS = [
   { label: "Omzet (Rp)", value: (d) => d.revenue_idr },
 ];
 const th = "px-3 py-2 text-[11px] font-semibold tracking-wider";
+const axis = { tickLine: false, axisLine: false, tick: { fill: "#7a6a60" } };
 
 export default function Reports() {
-  const sum = useApi("/dashboard/summary");
-  const loc = useApi("/dashboard/locations-and-carts");
-  const menus = useApi("/dashboard/top-menus");
-  const rec = useApi("/dashboard/reconciliation");
+  const sum = useApi(EP.summary);
+  const loc = useApi(EP.dashLocations);
+  const menus = useApi(EP.topMenus);
+  const rec = useApi(EP.reconciliation);
   const [tab, setTab] = useState("gerobak");
 
   const loading = sum.loading || loc.loading || menus.loading || rec.loading;
   const error = sum.error || loc.error || menus.error || rec.error;
-  if (loading) return <p className="p-6 text-sm text-muted">Memuat data…</p>;
-  if (error)
-    return (
-      <p
-        role="alert"
-        className="m-4 rounded-xl bg-red-soft p-4 text-sm text-red"
-      >
-        Gagal memuat data: {error}. Pastikan backend berjalan.
-      </p>
-    );
+  if (loading || error) return <LoadState error={error} />;
 
   const { kpi, meta, monthly_trend: monthly, daily_trend: daily } = sum.data;
   const carts = loc.data.cart_comparison;
@@ -108,37 +110,30 @@ export default function Reports() {
 
   return (
     <div className="mx-auto max-w-[1100px]">
-      <p className="text-[11px] tracking-widest text-muted">
-        OPERASIONAL / LAPORAN
-      </p>
-      <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-3xl text-espresso sm:text-4xl">
-            Rekap performa, baca peluang.
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Periode {meta.start_date} s.d. {meta.end_date} • Semua gerobak di
-            Batam
-          </p>
-        </div>
-        <span className="rounded-full bg-amber-soft px-3 py-1.5 text-xs font-semibold text-amber">
-          Data Simulasi Capstone (Agt–Okt 2026)
-        </span>
-      </div>
+      <PageHeader
+        eyebrow="OPERASIONAL / LAPORAN"
+        title="Rekap performa, baca peluang."
+        subtitle={`Periode ${meta.start_date} s.d. ${meta.end_date} • Semua gerobak di Batam`}
+        right={<Pill tone="warn">Data Simulasi Capstone (Agt–Okt 2026)</Pill>}
+      />
 
       <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi
+          accent
+          icon="wallet"
           label="Total pendapatan"
           value={rupiah(kpi.total_revenue_idr)}
           hint={`Margin kotor ${persen(kpi.gross_margin_pct)}%`}
         />
         <Kpi
+          icon="coffee"
           label="Total cup terjual"
           value={`${num(kpi.total_cups_sold)} Cup`}
           hint={`Rata-rata ${num(Math.round(kpi.total_cups_sold / days))} cup/hari`}
           hintClass="text-muted"
         />
         <Kpi
+          icon="qr"
           label="Metode pembayaran"
           value={`${persen(kpi.qris_share_pct)}% QRIS`}
           hint={`${persen(kpi.cash_share_pct)}% Tunai • ${num(kpi.unknown_payment_transactions)} transaksi tanpa metode`}
@@ -150,12 +145,13 @@ export default function Reports() {
             aria-label={`QRIS ${persen(kpi.qris_share_pct)} persen`}
           >
             <div
-              className="h-full bg-amber"
+              className="bg-gradient-amber h-full"
               style={{ width: `${kpi.qris_share_pct}%` }}
             />
           </div>
         </Kpi>
         <Kpi
+          icon="receipt"
           label="Rata-rata transaksi"
           value={rupiah(kpi.avg_order_value_idr)}
           hint={`${num(kpi.total_transactions)} transaksi`}
@@ -169,12 +165,10 @@ export default function Reports() {
           subtitle={`${bulan(monthly[0].month)} – ${bulan(last.month)} 2026`}
           action={
             mom != null && (
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${mom >= 0 ? "bg-emerald-soft text-emerald" : "bg-red-soft text-red"}`}
-              >
+              <Pill tone={mom >= 0 ? "ok" : "bad"}>
                 {mom >= 0 ? "+" : ""}
                 {persen(mom.toFixed(1))}% MoM
-              </span>
+              </Pill>
             )
           }
         >
@@ -185,26 +179,27 @@ export default function Reports() {
                   name: bulan(m.month),
                   v: m.revenue_idr,
                 }))}
+                margin={{ left: -8, right: 4, top: 6 }}
               >
-                <CartesianGrid vertical={false} stroke="#0000000d" />
-                <XAxis
-                  dataKey="name"
-                  tickLine={false}
-                  axisLine={false}
-                  fontSize={12}
+                <CartesianGrid
+                  vertical={false}
+                  stroke="#3e272312"
+                  strokeDasharray="3 3"
                 />
+                <XAxis dataKey="name" fontSize={12} {...axis} />
                 <YAxis
-                  tickFormatter={(v) => ringkas(v)}
-                  tickLine={false}
-                  axisLine={false}
+                  tickFormatter={ringkas}
                   fontSize={11}
                   width={44}
+                  {...axis}
                 />
                 <Tooltip
-                  formatter={(v) => rupiah(v)}
-                  cursor={{ fill: "#0000000a" }}
+                  cursor={{ fill: "#fdebd7" }}
+                  content={
+                    <ChartTip format={(v, l) => `${l} · ${rupiah(v)}`} />
+                  }
                 />
-                <Bar dataKey="v" radius={[6, 6, 0, 0]}>
+                <Bar dataKey="v" radius={[6, 6, 0, 0]} maxBarSize={56}>
                   {monthly.map((m, i) => (
                     <Cell
                       key={m.month}
@@ -225,17 +220,19 @@ export default function Reports() {
             {top5.map((m, i) => (
               <li key={m.menu_id}>
                 <div className="flex items-baseline justify-between gap-2 text-sm">
-                  <span className="font-semibold">
+                  <span className="min-w-0 truncate font-semibold text-espresso">
                     {i + 1}. {m.menu_name}
                   </span>
-                  <span className="text-xs text-muted">
+                  <span className="shrink-0 text-xs text-muted">
                     {num(m.qty_sold)} {m.unit_type} ·{" "}
-                    <b className="text-dark">{persen(m.revenue_share_pct)}%</b>
+                    <b className="text-espresso">
+                      {persen(m.revenue_share_pct)}%
+                    </b>
                   </span>
                 </div>
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-amber-soft">
                   <div
-                    className="h-full rounded-full bg-amber"
+                    className="bg-gradient-amber h-full rounded-full"
                     style={{
                       width: `${(m.qty_sold / top5[0].qty_sold) * 100}%`,
                     }}
@@ -260,11 +257,7 @@ export default function Reports() {
             ["data_tidak_lengkap", r.incomplete_shifts],
           ].map(([k, v]) => (
             <div key={k} className="rounded-2xl bg-cream p-4">
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${STATUS[k][1]}`}
-              >
-                {STATUS[k][0]}
-              </span>
+              <Pill tone={STATUS[k][1]}>{STATUS[k][0]}</Pill>
               <p className="mt-3 font-display text-2xl text-espresso">
                 {num(v)}
               </p>
@@ -283,31 +276,18 @@ export default function Reports() {
         }
         className="mt-4"
         action={
-          <div className="flex items-center gap-2">
-            <div
-              className="flex rounded-xl bg-sand p-1 text-xs font-semibold"
-              role="group"
-              aria-label="Jenis rekap"
-            >
-              {[
-                ["gerobak", "Rekap per gerobak"],
-                ["harian", "Rekap harian"],
-              ].map(([k, label]) => (
-                <button
-                  key={k}
-                  onClick={() => setTab(k)}
-                  aria-pressed={tab === k}
-                  className={`rounded-lg px-3 py-1.5 ${tab === k ? "bg-white text-dark shadow-sm" : "text-muted"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={exportTab}
-              className="rounded-xl border border-black/10 px-3 py-2 text-xs font-semibold hover:bg-sand"
-            >
-              Ekspor CSV
+          <div className="flex flex-wrap items-center gap-2">
+            <SegTabs
+              value={tab}
+              onChange={setTab}
+              label="Jenis rekap"
+              options={[
+                ["gerobak", "Per gerobak"],
+                ["harian", "Harian"],
+              ]}
+            />
+            <button onClick={exportTab} className={btnGhost}>
+              <Icon name="download" size={14} /> Ekspor CSV
             </button>
           </div>
         }
@@ -333,35 +313,41 @@ export default function Reports() {
               </thead>
               <tbody>
                 {carts.map((c) => (
-                  <tr key={c.cart_id} className="border-t border-black/5">
+                  <tr key={c.cart_id} className="border-t border-line">
                     <td className="px-3 py-3 font-semibold">
                       {cartLabel(c.cart_id)}{" "}
                       <span className="font-normal text-muted">
                         · {c.staff_alias}
                       </span>
                     </td>
-                    <td className="px-3 py-3 text-right">
+                    <td className="px-3 py-3 text-right tabular-nums">
                       {num(c.total_shifts)}
                     </td>
-                    <td className="px-3 py-3 text-right">
+                    <td className="px-3 py-3 text-right tabular-nums">
                       {num(c.total_cups_sold)}
                     </td>
-                    <td className="px-3 py-3 text-right font-bold">
+                    <td className="px-3 py-3 text-right font-bold tabular-nums">
                       {rupiah(c.total_revenue_idr)}
                     </td>
-                    <td className="px-3 py-3 text-right text-muted">
+                    <td className="px-3 py-3 text-right tabular-nums text-muted">
                       {rupiah(c.avg_revenue_per_hour_idr)}
                     </td>
-                    <td className="px-3 py-3 text-right">
+                    <td className="px-3 py-3 text-right tabular-nums">
                       {persen(c.reconciliation_accuracy_pct)}%
                     </td>
                   </tr>
                 ))}
                 <tr className="border-t-2 border-black/10 font-bold">
                   <td className="px-3 py-3">Total</td>
-                  <td className="px-3 py-3 text-right">{num(tot.shifts)}</td>
-                  <td className="px-3 py-3 text-right">{num(tot.cups)}</td>
-                  <td className="px-3 py-3 text-right">{rupiah(tot.rev)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">
+                    {num(tot.shifts)}
+                  </td>
+                  <td className="px-3 py-3 text-right tabular-nums">
+                    {num(tot.cups)}
+                  </td>
+                  <td className="px-3 py-3 text-right tabular-nums">
+                    {rupiah(tot.rev)}
+                  </td>
                   <td className="px-3 py-3 text-right text-muted">—</td>
                   <td className="px-3 py-3 text-right text-muted">—</td>
                 </tr>
@@ -381,16 +367,18 @@ export default function Reports() {
               </thead>
               <tbody>
                 {dailyRows.map((d) => (
-                  <tr key={d.date} className="border-t border-black/5">
+                  <tr key={d.date} className="border-t border-line">
                     <td className="px-3 py-3">{d.date}</td>
-                    <td className="px-3 py-3 text-right">
+                    <td className="px-3 py-3 text-right tabular-nums">
                       {num(d.transactions)}
                     </td>
-                    <td className="px-3 py-3 text-right">{num(d.cups_sold)}</td>
-                    <td className="px-3 py-3 text-right">
+                    <td className="px-3 py-3 text-right tabular-nums">
+                      {num(d.cups_sold)}
+                    </td>
+                    <td className="px-3 py-3 text-right tabular-nums">
                       {num(d.bottles_sold)}
                     </td>
-                    <td className="px-3 py-3 text-right font-bold">
+                    <td className="px-3 py-3 text-right font-bold tabular-nums">
                       {rupiah(d.revenue_idr)}
                     </td>
                   </tr>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../lib/api.js";
+import { EP } from "../lib/endpoints.js";
 import Switch from "./Switch.jsx";
 
 // Izin GPS staf. Kontrak: PATCH /admin/staff/:staff_id/gps { allowed }.
@@ -11,7 +12,7 @@ export default function GpsToggle({ staffId, name, initial }) {
     setOn(v);
     setErr("");
     try {
-      await api(`/admin/staff/${staffId}/gps`, {
+      await api(EP.staffGps(staffId), {
         method: "PATCH",
         body: JSON.stringify({ allowed: v }),
       });

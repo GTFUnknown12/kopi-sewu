@@ -5,6 +5,7 @@ import AdminLayout from "./layouts/AdminLayout.jsx";
 import Dashboard from "./pages/admin/Dashboard.jsx";
 import Fleet from "./pages/admin/Fleet.jsx";
 import Reports from "./pages/admin/Reports.jsx";
+import Integrasi from "./pages/admin/Integrasi.jsx";
 import StaffPortal from "./pages/Staff.jsx";
 import DevicePreview from "./pages/DevicePreview.jsx";
 
@@ -18,6 +19,7 @@ export default function App() {
             <Route index element={<Dashboard />} />
             <Route path="gerobak" element={<Fleet />} />
             <Route path="laporan" element={<Reports />} />
+            <Route path="integrasi" element={<Integrasi />} />
           </Route>
           <Route path="/staf" element={<StaffPortal />} />
           <Route path="/pratinjau" element={<DevicePreview />} />

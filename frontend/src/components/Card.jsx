@@ -1,11 +1,25 @@
-export default function Card({ title, subtitle, action, children, className = '' }) {
+export default function Card({
+  title,
+  subtitle,
+  action,
+  children,
+  className = "",
+}) {
   return (
-    <section className={`rounded-[20px] bg-white p-5 shadow-[0_1px_0_rgba(62,39,35,.04)] ${className}`}>
+    <section
+      className={`rounded-2xl bg-white p-4 shadow-card sm:p-5 ${className}`}
+    >
       {(title || action) && (
-        <header className="mb-3 flex items-start justify-between gap-3">
-          <div>
-            {title && <h2 className="text-xl text-espresso">{title}</h2>}
-            {subtitle && <p className="mt-0.5 text-xs text-muted">{subtitle}</p>}
+        <header className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+          <div className="min-w-0">
+            {title && (
+              <h2 className="text-lg leading-snug text-espresso sm:text-xl">
+                {title}
+              </h2>
+            )}
+            {subtitle && (
+              <p className="mt-0.5 text-xs text-muted">{subtitle}</p>
+            )}
           </div>
           {action}
         </header>

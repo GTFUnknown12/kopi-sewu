@@ -11,7 +11,7 @@ import {
   tanggalPanjang,
   toList,
 } from "../lib/staffData.js";
-import { cartLabel, rupiah } from "../lib/format.js";
+import { rupiah } from "../lib/format.js";
 import Icon from "../components/Icon.jsx";
 import PlaceholderBadge from "../components/PlaceholderBadge.jsx";
 import StaffHeader, { useOnline } from "../components/staff/StaffHeader.jsx";
@@ -152,9 +152,11 @@ export default function StaffPortal() {
   if (user.role === "admin") return <Navigate to="/admin" replace />;
 
   const visible = menu.filter((m) => cat === "Semua" || m.category === cat);
-  const cartName = user.assigned_cart_id
-    ? `Gerobak ${cartLabel(user.assigned_cart_id).replace("G", "")}`
-    : "Gerobak";
+  const cartName = !user.assigned_cart_id
+    ? "Gerobak"
+    : user.assigned_cart_id === "CRT-00"
+      ? "Outlet"
+      : `Gerobak ${user.assigned_cart_id.replace("CRT-", "")}`;
 
   const save = async () => {
     if (!active || !locationId) {
