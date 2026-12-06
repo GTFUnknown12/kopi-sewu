@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 /* Design System Figma "Kopi Sewu / Web UI Kit" */
 @theme {
@@ -123,4 +124,25 @@ h3,
   .anim-sheet {
     animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
+}
+
+/* Custom styling untuk Leaflet Map Kopi Sewu */
+.leaflet-container {
+  z-index: 10;
+  font-family: inherit;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 16px;
+  box-shadow: 0 10px 25px -5px rgba(43, 27, 18, 0.15);
+  border: 1px solid #EFE6DC;
+}
+
+.leaflet-popup-content {
+  margin: 12px 14px;
+}
+
+.kopi-sewu-marker {
+  background: transparent;
+  border: none;
 }

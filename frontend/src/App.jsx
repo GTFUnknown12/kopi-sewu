@@ -8,13 +8,15 @@ import Reports from "./pages/admin/Reports.jsx";
 import Integrasi from "./pages/admin/Integrasi.jsx";
 import StaffPortal from "./pages/Staff.jsx";
 import DevicePreview from "./pages/DevicePreview.jsx";
+import CustomerHome from "./pages/CustomerHome.jsx";
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Login />} />
+          <Route path="/" element={<CustomerHome />} />
+          <Route path="/login" element={<Login />} />
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<Dashboard />} />
             <Route path="gerobak" element={<Fleet />} />
