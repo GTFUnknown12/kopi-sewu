@@ -1,34 +1,55 @@
-import React from 'react';
-import { MapPin, Coffee, HelpCircle } from 'lucide-react';
-import { smoothScrollTo } from '../../lib/smoothScroll';
+import { useEffect, useState } from "react";
+import Icon from "../Icon.jsx";
+import { smoothScrollTo } from "../../lib/smoothScroll";
+
+const ITEMS = [
+  ["lokasi-gerobak", "pin", "Lokasi"],
+  ["katalog-menu", "coffee", "Menu"],
+  ["cara-jajan", "help", "Cara Jajan"],
+];
 
 export default function CustomerBottomNav() {
+  const [active, setActive] = useState("");
+  useEffect(() => {
+    const onScroll = () => {
+      const pos = window.scrollY + 160;
+      const hit = ITEMS.find(([id]) => {
+        const el = document.getElementById(id);
+        return (
+          el && pos >= el.offsetTop && pos < el.offsetTop + el.offsetHeight
+        );
+      });
+      setActive(hit ? hit[0] : "");
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   return (
-    <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#EFE6DC] px-6 py-2.5 flex items-center justify-around shadow-[0_-4px_20px_rgba(43,27,18,0.06)]">
-      <a
-        href="#lokasi-gerobak"
-        onClick={(e) => smoothScrollTo(e, 'lokasi-gerobak', 68)}
-        className="flex flex-col items-center gap-1 text-xs font-semibold text-[#2B1B12] hover:text-[#D97724] transition-colors"
-      >
-        <MapPin className="w-5 h-5 text-[#D97724]" />
-        <span>Lokasi</span>
-      </a>
-      <a
-        href="#katalog-menu"
-        onClick={(e) => smoothScrollTo(e, 'katalog-menu', 68)}
-        className="flex flex-col items-center gap-1 text-xs font-semibold text-[#6E5D52] hover:text-[#2B1B12] transition-colors"
-      >
-        <Coffee className="w-5 h-5" />
-        <span>Menu</span>
-      </a>
-      <a
-        href="#cara-jajan"
-        onClick={(e) => smoothScrollTo(e, 'cara-jajan', 68)}
-        className="flex flex-col items-center gap-1 text-xs font-semibold text-[#6E5D52] hover:text-[#2B1B12] transition-colors"
-      >
-        <HelpCircle className="w-5 h-5" />
-        <span>Cara Jajan</span>
-      </a>
+    <nav
+      aria-label="Navigasi cepat"
+      className="pb-safe pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-3 md:hidden"
+    >
+      <div className="pointer-events-auto mx-auto grid max-w-sm grid-cols-3 gap-1 rounded-full bg-espresso/95 p-1.5 shadow-float backdrop-blur-md">
+        {ITEMS.map(([id, icon, label]) => {
+          const on = active === id;
+          return (
+            <a
+              key={id}
+              href={`#${id}`}
+              onClick={(e) => smoothScrollTo(e, id, 84)}
+              className={`flex h-12 items-center justify-center gap-1.5 rounded-full text-[12px] font-bold transition-all focus-visible:outline-2 focus-visible:outline-amber ${
+                on
+                  ? "bg-gradient-amber text-white shadow-cta"
+                  : "text-espresso-muted"
+              }`}
+            >
+              <Icon name={icon} size={17} />
+              {label}
+            </a>
+          );
+        })}
+      </div>
     </nav>
   );
 }

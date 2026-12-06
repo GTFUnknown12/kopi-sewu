@@ -135,7 +135,7 @@ h3,
 .leaflet-popup-content-wrapper {
   border-radius: 16px;
   box-shadow: 0 10px 25px -5px rgba(43, 27, 18, 0.15);
-  border: 1px solid #EFE6DC;
+  border: 1px solid #efe6dc;
 }
 
 .leaflet-popup-content {
@@ -145,4 +145,74 @@ h3,
 .kopi-sewu-marker {
   background: transparent;
   border: none;
+}
+
+/* ───────────── Tampilan pelanggan modern (aditif) ───────────── */
+@utility glass {
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+}
+@utility glass-dark {
+  background: rgba(74, 51, 44, 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+@utility text-gradient-amber {
+  background-image: linear-gradient(90deg, #f9b96e, #e8751f);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@utility dots-light {
+  background-image: radial-gradient(
+    rgba(250, 246, 240, 0.09) 1px,
+    transparent 1.4px
+  );
+  background-size: 20px 20px;
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--r, 0deg));
+  }
+  50% {
+    transform: translateY(-10px) rotate(var(--r, 0deg));
+  }
+}
+@keyframes steam {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scaleY(0.9);
+  }
+  40% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scaleY(1.15);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .anim-float {
+    animation: float-y 6s ease-in-out infinite;
+  }
+  .anim-float-slow {
+    animation: float-y 8s ease-in-out infinite reverse;
+  }
+  .reveal {
+    opacity: 0;
+    transform: translateY(22px);
+    transition:
+      opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: var(--d, 0ms);
+  }
+  .reveal.in {
+    opacity: 1;
+    transform: none;
+  }
 }

@@ -1,117 +1,82 @@
-import React from 'react';
-import { X, CupSoda, CheckCircle2 } from 'lucide-react';
+import { useEffect } from "react";
+import Icon from "../Icon.jsx";
+import MenuImage from "../staff/MenuImage.jsx";
+import { rupiah } from "../../lib/format.js";
 
-export default function MenuDetailModal({ menu, carts, onClose }) {
+const UNIT_LABEL = { cup: "cup", botol: "botol" };
+
+export default function MenuDetailModal({ menu, onClose }) {
+  useEffect(() => {
+    if (!menu) return;
+    const esc = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [menu, onClose]);
+
   if (!menu) return null;
-
-  const formatRupiah = (amount) =>
-    new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      maximumFractionDigits: 0,
-    }).format(amount);
-
-  const renderLevelDots = (level) => (
-    <div className="flex items-center gap-1.5">
-      {[1, 2, 3, 4, 5].map((dot) => (
-        <span
-          key={dot}
-          className={`w-4 h-1.5 rounded-full ${
-            dot <= level ? 'bg-[#D97724]' : 'bg-[#EFE6DC]'
-          }`}
-        />
-      ))}
-    </div>
-  );
 
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[#2B1B12]/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-dark/55 backdrop-blur-xs sm:items-center sm:p-4"
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={menu.menu_name}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-6 sm:p-7 shadow-2xl border border-[#EFE6DC] max-h-[90vh] overflow-y-auto"
+        className="anim-sheet pb-safe max-h-[92dvh] w-full overflow-y-auto rounded-t-[2rem] bg-white shadow-float sm:max-w-lg sm:rounded-[2rem]"
       >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-[#FDF3E7] text-[#D97724]">
-              {menu.category}
-            </span>
-            <h3 className="font-serif text-2xl font-bold text-[#2B1B12] mt-2">
-              {menu.name}
-            </h3>
-            <p className="text-lg font-bold text-[#D97724] mt-0.5">
-              {formatRupiah(menu.price)}{' '}
-              <span className="text-xs font-normal text-[#6E5D52]">
-                • Ukuran {menu.cupSize}
-              </span>
-            </p>
-          </div>
+        <div className="relative">
+          <MenuImage
+            name={menu.menu_name}
+            category={menu.category}
+            src={menu.image_url}
+            className="sm:aspect-[16/9]"
+          />
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-[#F4EDE4] hover:bg-[#EAE0D5] text-[#2B1B12] transition-colors"
-            aria-label="Tutup modal"
+            aria-label="Tutup"
+            className="absolute right-3 top-3 grid size-10 place-items-center rounded-xl bg-white/90 text-espresso shadow-card focus-visible:outline-2 focus-visible:outline-amber"
           >
-            <X className="w-5 h-5" />
+            <Icon name="x" size={18} />
           </button>
         </div>
 
-        <p className="text-sm text-[#6E5D52] leading-relaxed mt-3">
-          {menu.shortDesc}
-        </p>
+        <div className="p-5 sm:p-6">
+          <span className="rounded-full bg-amber-soft px-2.5 py-0.5 text-[11px] font-bold text-amber-deep">
+            {menu.category}
+          </span>
+          <h3 className="mt-2 text-2xl text-espresso">{menu.menu_name}</h3>
+          <p className="mt-0.5 text-lg font-extrabold tabular-nums text-amber-deep">
+            {rupiah(menu.price)}{" "}
+            <span className="text-xs font-medium text-muted">
+              / {UNIT_LABEL[menu.unit_type] ?? menu.unit_type}
+            </span>
+          </p>
+          <p
+            className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+              menu.is_available
+                ? "bg-emerald-soft text-emerald"
+                : "bg-sand text-muted"
+            }`}
+          >
+            <Icon name="checkCircle" size={13} />
+            {menu.is_available ? "Tersedia hari ini" : "Sedang habis"}
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Pemesanan dilakukan langsung di lokasi gerobak kepada barista kami.
+          </p>
 
-        <div className="grid grid-cols-2 gap-3 mt-5 p-3.5 rounded-2xl bg-[#FBF8F4] border border-[#EFE6DC]">
-          <div>
-            <span className="text-xs text-[#6E5D52] block mb-1.5">Tingkat Manis</span>
-            {renderLevelDots(menu.sweetness)}
-          </div>
-          <div>
-            <span className="text-xs text-[#6E5D52] block mb-1.5">Kadar Kafein</span>
-            {renderLevelDots(menu.caffeine)}
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="bg-gradient-espresso mt-6 h-12 w-full rounded-full text-[15px] font-bold text-cream shadow-card transition active:scale-[.98] focus-visible:outline-2 focus-visible:outline-amber"
+          >
+            Tutup Informasi
+          </button>
         </div>
-
-        <div className="mt-5">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-[#2B1B12] mb-2.5">
-            Komposisi Racikan
-          </h4>
-          <ul className="space-y-1.5">
-            {menu.ingredients.map((ing, idx) => (
-              <li key={idx} className="text-xs text-[#6E5D52] flex items-center gap-2">
-                <CupSoda className="w-3.5 h-3.5 text-[#D97724] shrink-0" />
-                <span>{ing}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="mt-5 pt-4 border-t border-[#EFE6DC]">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-[#2B1B12] mb-2.5">
-            Tersedia di Gerobak Aktif
-          </h4>
-          <div className="flex flex-wrap gap-2">
-            {menu.availableAt.map((cartId) => {
-              const cartInfo = carts.find((c) => c.id === cartId);
-              return (
-                <span
-                  key={cartId}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  {cartInfo ? `${cartInfo.id} (${cartInfo.area})` : cartId}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-
-        <button
-          onClick={onClose}
-          className="mt-6 w-full py-3 rounded-xl bg-[#2B1B12] hover:bg-[#3E291D] text-white font-semibold text-sm transition-colors"
-        >
-          Tutup Informasi
-        </button>
       </div>
     </div>
   );
