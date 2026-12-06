@@ -1,84 +1,120 @@
-import React from 'react';
-import { Clock, MapPin, Tag, Wallet, ArrowDownRight } from 'lucide-react';
-import { OPERATIONAL_INFO } from '../../lib/customerData';
+import Icon from "../Icon.jsx";
+import HeroDrinkShowcase from "./HeroDrinkShowcase.jsx";
+import { OPERATIONAL_INFO } from "../../lib/customerData";
+import { smoothScrollTo } from "../../lib/smoothScroll";
+import { ringkas } from "../../lib/format";
 
-export default function HeroSection({ activeCartCount, totalCartCount }) {
+function Fact({ icon, label, value }) {
   return (
-    <section className="pt-6 pb-8 sm:pt-10 sm:pb-12 px-4 sm:px-6 max-w-6xl mx-auto">
-      <div className="bg-[#2B1B12] text-[#FBF8F4] rounded-3xl p-6 sm:p-10 lg:p-12 relative overflow-hidden shadow-lg">
-        <div className="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-[#D97724]/20 blur-2xl pointer-events-none" />
-
-        <div className="max-w-2xl relative z-10">
-          <span className="inline-block px-3 py-1 rounded-full bg-white/10 text-[#FDF3E7] text-xs font-semibold tracking-wider uppercase mb-4">
-            Kopi Keliling Kota Batam
-          </span>
-          <h1 className="font-serif text-3xl sm:text-5xl font-bold leading-tight mb-4">
-            Setiap cup, cerita baru.
-          </h1>
-          <p className="text-[#FBF8F4]/80 text-sm sm:text-base leading-relaxed mb-7">
-            Cek titik mangkal gerobak Kopi Sewu terdekat secara langsung di peta Batam, lihat
-            daftar racikan hari ini, dan langsung mampir ke lokasi barista kami.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <a
-              href="#lokasi-gerobak"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#D97724] hover:bg-[#C26519] text-white font-semibold text-sm transition-colors shadow-sm"
-            >
-              <span>Cari Gerobak Terdekat</span>
-              <ArrowDownRight className="w-4 h-4" />
-            </a>
-            <a
-              href="#katalog-menu"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-[#FBF8F4] font-semibold text-sm transition-colors"
-            >
-              <span>Lihat Daftar Menu</span>
-            </a>
-          </div>
+    <div className="flex items-center gap-2.5">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/10 text-amber ring-1 ring-white/10">
+        <Icon name={icon} size={17} />
+      </span>
+      <div className="min-w-0 leading-tight">
+        <div className="text-[10.5px] font-semibold uppercase tracking-wider text-espresso-muted">
+          {label}
         </div>
+        <div className="text-[13px] font-bold text-cream">{value}</div>
       </div>
+    </div>
+  );
+}
 
-      {/* Strip Info Operasional */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-4">
-        <div className="bg-white rounded-2xl p-4 border border-[#EFE6DC] flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-[#FDF3E7] text-[#D97724] flex items-center justify-center shrink-0">
-            <Clock className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs text-[#6E5D52]">Jam Operasional</p>
-            <p className="text-sm font-bold text-[#2B1B12]">{OPERATIONAL_INFO.hours}</p>
-          </div>
-        </div>
+export default function HeroSection({
+  activeCartCount,
+  totalCartCount,
+  menus = [],
+}) {
+  // Harga dari DB: kisaran per cup (botolan dikecualikan agar tidak melebar)
+  const cups = menus.filter((x) => x.unit_type === "cup").map((x) => x.price);
+  const minPrice = cups.length ? Math.min(...cups) : null;
+  const maxPrice = cups.length ? Math.max(...cups) : null;
+  const priceRange =
+    minPrice === null
+      ? "—"
+      : `Rp ${ringkas(minPrice)} – Rp ${ringkas(maxPrice)}`;
 
-        <div className="bg-white rounded-2xl p-4 border border-[#EFE6DC] flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <MapPin className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs text-[#6E5D52]">Status Armada</p>
-            <p className="text-sm font-bold text-[#2B1B12]">
-              {activeCartCount} dari {totalCartCount} Aktif
+  return (
+    <section className="mx-auto max-w-[1120px] px-3 pt-3 xs:px-4 sm:px-6 sm:pt-4">
+      <div className="bg-gradient-espresso relative isolate overflow-hidden rounded-[2rem] text-cream shadow-float">
+        <div className="dots-light pointer-events-none absolute inset-0 -z-10 opacity-60" />
+        <div className="pointer-events-none absolute -left-24 -top-24 -z-10 size-[420px] rounded-full bg-amber/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 right-0 -z-10 size-[420px] rounded-full bg-amber/25 blur-3xl" />
+
+        <div className="grid items-center gap-6 p-6 sm:p-10 lg:grid-cols-[1.15fr_.85fr] lg:gap-10 lg:p-14">
+          <div className="anim-rise">
+            <span className="glass-dark inline-flex items-center gap-2 rounded-full py-1.5 pl-2.5 pr-3.5 text-xs font-bold text-cream">
+              <span className="relative flex size-2">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald opacity-70" />
+                <span className="relative inline-flex size-2 rounded-full bg-emerald" />
+              </span>
+              {activeCartCount} gerobak sedang mangkal
+            </span>
+
+            <h1 className="mt-5 text-[2.5rem] leading-[1.04] tracking-tight sm:text-6xl">
+              Setiap cup,
+              <br />
+              <span className="text-gradient-amber">cerita baru.</span>
+            </h1>
+            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-espresso-muted sm:text-base">
+              Temukan gerobak Kopi Sewu terdekat di peta Batam, intip racikan
+              hari ini, lalu mampir dan ngobrol langsung dengan barista kami.
             </p>
-          </div>
-        </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-[#EFE6DC] flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-[#FDF3E7] text-[#D97724] flex items-center justify-center shrink-0">
-            <Tag className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-xs text-[#6E5D52]">Harga Bersahabat</p>
-            <p className="text-sm font-bold text-[#2B1B12]">{OPERATIONAL_INFO.priceRange}</p>
-          </div>
-        </div>
+            <div className="mt-7 flex flex-wrap gap-2.5">
+              <a
+                href="#lokasi-gerobak"
+                onClick={(e) => smoothScrollTo(e, "lokasi-gerobak")}
+                className="bg-gradient-amber group inline-flex h-12 items-center gap-2 rounded-full pl-6 pr-5 text-[15px] font-bold text-white shadow-cta transition active:scale-[.97] focus-visible:outline-2 focus-visible:outline-amber"
+              >
+                Cari Gerobak Terdekat
+                <Icon
+                  name="arrowRight"
+                  size={17}
+                  className="transition-transform group-hover:translate-x-1"
+                />
+              </a>
+              <a
+                href="#katalog-menu"
+                onClick={(e) => smoothScrollTo(e, "katalog-menu")}
+                className="glass-dark inline-flex h-12 items-center rounded-full px-6 text-[15px] font-semibold text-cream transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-amber"
+              >
+                Lihat Menu
+              </a>
+            </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-[#EFE6DC] flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-xl bg-[#F4EDE4] text-[#2B1B12] flex items-center justify-center shrink-0">
-            <Wallet className="w-5 h-5" />
+            <div className="mt-8 flex flex-wrap gap-x-7 gap-y-4 border-t border-white/10 pt-6">
+              <Fact
+                icon="clock"
+                label="Jam buka"
+                value={OPERATIONAL_INFO.hours}
+              />
+              <Fact icon="receipt" label="Harga" value={priceRange} />
+              <Fact
+                icon="wallet"
+                label="Bayar"
+                value={OPERATIONAL_INFO.paymentMethods}
+              />
+            </div>
           </div>
-          <div>
-            <p className="text-xs text-[#6E5D52]">Bayar di Gerobak</p>
-            <p className="text-sm font-bold text-[#2B1B12]">{OPERATIONAL_INFO.paymentMethods}</p>
+
+          <div className="relative mx-auto mt-2 w-full max-w-[340px] lg:mt-0 lg:max-w-[380px]">
+            <div className="absolute inset-6 rounded-full bg-gradient-amber opacity-30 blur-2xl" />
+            <HeroDrinkShowcase menus={menus} />
+
+            <div className="anim-float-slow absolute left-0 top-2 flex items-center gap-2 rounded-2xl bg-espresso/95 py-1.5 pl-1.5 pr-3 shadow-float ring-1 ring-white/15 lg:-left-3 lg:top-6 lg:gap-2.5 lg:py-2 lg:pl-2 lg:pr-3.5">
+              <span className="grid size-9 place-items-center rounded-xl bg-emerald-soft text-emerald">
+                <Icon name="pin" size={17} />
+              </span>
+              <div className="leading-tight">
+                <div className="text-[10.5px] font-semibold text-espresso-muted">
+                  Status armada
+                </div>
+                <div className="text-[13px] font-extrabold">
+                  {activeCartCount} dari {totalCartCount} aktif
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
