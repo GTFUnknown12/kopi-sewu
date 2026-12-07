@@ -5,6 +5,7 @@ import dashboard from "./dashboard.js";
 import staff from "./staff.js";
 import admin from "./admin.js";
 import menu from "./menu.js";
+import ai from "./ai.js";
 import authMw from "../middleware/authMiddleware.js";
 
 const router = Router();
@@ -23,7 +24,8 @@ router.use(
   authMw.requireRole("admin"),
   staff,
 ); // kelola akun staf (admin)
+router.use("/ai", authMw.verifyToken, authMw.requireRole("admin"), ai); // Express -> FastAPI Tim AE (POST /ai/chat)
 router.use("/admin", authMw.verifyToken, authMw.requireRole("admin"), admin); // armada, transaksi, menu (admin)
-// Berikutnya (lihat docs/KONTRAK_API.md): /carts/active (publik), /menu, /shifts, /transactions, /ai/chat, /export
+// Berikutnya (lihat docs/KONTRAK_API.md): /carts/active (publik), /menu, /shifts, /transactions, /export
 
 export default router;

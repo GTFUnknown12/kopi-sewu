@@ -175,7 +175,7 @@ export const REGISTRY = [
     owner: "AI (Tim AE)",
     ui: "Ringkasan: Asisten AI",
     source: "Express -> FastAPI /chat",
-    placeholder: true,
+    placeholder: false,
     test: "ai",
   },
 ];

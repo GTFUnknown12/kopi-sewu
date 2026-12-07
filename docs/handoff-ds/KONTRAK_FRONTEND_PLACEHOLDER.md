@@ -141,14 +141,14 @@ Express meneruskan ke FastAPI `POST /chat`. Frontend **tidak pernah** memanggil 
 ```json
 // request
 { "session_id": "sess-ab12cd34", "question": "Menu terlaris periode ini",
-  "date_range": { "start": "2026-08-01", "end": "2026-10-31" } }   // date_range opsional
+  "date_range": { "start": "2026-08-01", "end": "2026-10-31" } }   // date_range opsional/fase lanjut (tidak diteruskan ke AE)
 // response 200
 { "answer": "Berdasarkan data simulasi ... ",   // WAJIB
   "fallback_used": false,                        // true -> UI tampil "Mode cadangan"
   "is_out_of_context": false,                    // true -> badge "Di luar konteks"
-  "intent": "tanya_omzet_penjualan",             // opsional, tampil sebagai label
+  "intent": "tanya_penjualan_dan_menu",          // opsional; 4 kelas v2 (lihat kontrak 04), maks 40 karakter
   "confidence": 0.94,                            // opsional
-  "data_sources_used": ["kpi_summary", "top_menus"] }  // opsional, tampil sebagai "Sumber"
+  "sources_used": ["RAG-01", "RAG-06"] }          // opsional, tampil sebagai "Sumber"
 ```
 
 - Field opsional boleh dihilangkan; UI menampilkannya hanya jika ada.

@@ -10,10 +10,13 @@ import { EP } from "./endpoints.js";
  *           answer: string,                 // WAJIB — teks jawaban
  *           fallback_used?: boolean,        // true -> UI menampilkan "Mode cadangan"
  *           is_out_of_context?: boolean,    // true -> pertanyaan ditolak guardrail (ditandai di UI)
- *           intent?: string,                // mis. "tanya_omzet_penjualan"
+ *           intent?: string,                // salah satu: tanya_penjualan_dan_menu | tanya_operasional_dan_strategi
+ *                                           //   | tanya_rekonsiliasi_setoran | di_luar_konteks  (v2, 4 kelas, <=40 char)
  *           confidence?: number,            // 0..1
- *           data_sources_used?: string[]    // mis. ["kpi_summary","top_menus"] -> tampil sebagai "Sumber"
+ *           sources_used?: string[],        // mis. ["RAG-01","RAG-06"] -> tampil sebagai "Sumber"
+ *           fact_blocks_used?: string[]     // opsional, mis. ["facts_omzet_penjualan"]
  *         }
+ *   MVP 10 Des: date_range opsional/fase lanjut. Express TIDAK meneruskannya ke FastAPI (data tetap Agt-Okt 2026).
  *   Field bertanda ? opsional; UI otomatis menampilkannya jika ada.
  *
  * Selama endpoint belum ada (404/501), jawaban contoh dipakai dan ditandai `demo: true`.
