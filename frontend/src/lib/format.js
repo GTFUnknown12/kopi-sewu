@@ -11,3 +11,25 @@ export const persen = (n) => String(n).replace(".", ",");
 /** CRT-01 -> "G01", outlet tetap CRT-00 -> "Outlet" */
 export const cartLabel = (id) =>
   id === "CRT-00" ? "Outlet" : id.replace("CRT-", "G");
+const BLN = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+];
+/** "2026-10-31" -> "31 Okt 2026" ; tanpa tahun: "31 Okt" */
+export const tgl = (iso, tahun = true) =>
+  iso
+    ? `${Number(iso.slice(8, 10))} ${BLN[Number(iso.slice(5, 7)) - 1]}${tahun ? " " + iso.slice(0, 4) : ""}`
+    : "—";
+export const bulan = (m) => BLN[Number(m.slice(5, 7)) - 1];
+/** perubahan persen vs periode sebelumnya, null bila tak ada pembanding */
+export const delta = (cur, prev) => (prev ? ((cur - prev) / prev) * 100 : null);

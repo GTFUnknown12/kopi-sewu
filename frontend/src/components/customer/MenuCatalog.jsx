@@ -1,116 +1,153 @@
-import React, { useState } from 'react';
-import { Search, Sparkles, Info } from 'lucide-react';
+import { useState } from "react";
+import Icon from "../Icon.jsx";
+import MenuImage from "../staff/MenuImage.jsx";
+import SectionHead from "./SectionHead.jsx";
+import Reveal from "./Reveal.jsx";
+import { rupiah } from "../../lib/format.js";
 
-const CATEGORIES = ['Semua', 'Kopi Susu', 'Kopi Hitam', 'Non-Kopi'];
+const CATEGORIES = ["Semua", "Kopi", "Non Kopi", "Botolan"];
+const UNIT_LABEL = { cup: "Per cup", botol: "Per botol" };
 
-export default function MenuCatalog({ menus, onSelectMenu }) {
-  const [selectedCategory, setSelectedCategory] = useState('Semua');
-  const [searchQuery, setSearchQuery] = useState('');
+export default function MenuCatalog({
+  menus,
+  loading = false,
+  error = "",
+  onRetry,
+  onSelectMenu,
+}) {
+  const [cat, setCat] = useState("Semua");
+  const [q, setQ] = useState("");
 
-  const filteredMenus = menus.filter((item) => {
-    const matchesCategory =
-      selectedCategory === 'Semua' || item.category === selectedCategory;
-    const matchesSearch =
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.shortDesc.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesSearch;
-  });
-
-  const formatRupiah = (amount) =>
-    new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      maximumFractionDigits: 0,
-    }).format(amount);
+  const query = q.toLowerCase();
+  const list = menus.filter(
+    (m) =>
+      (cat === "Semua" || m.category === cat) &&
+      m.menu_name.toLowerCase().includes(query),
+  );
 
   return (
-    <section id="katalog-menu" className="py-8 sm:py-12 px-4 sm:px-6 max-w-6xl mx-auto scroll-mt-20">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-[#D97724]">
-            Daftar Racikan & Harga
-          </span>
-          <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#2B1B12] mt-1">
-            Menu Kopi Sewu Hari Ini
-          </h2>
-          <p className="text-sm text-[#6E5D52] mt-1">
-            Pemesanan dilakukan langsung di lokasi gerobak kepada barista kami.
-          </p>
-        </div>
+    <section
+      id="katalog-menu"
+      className="mx-auto max-w-[1120px] scroll-mt-20 px-3 py-8 xs:px-4 sm:px-6 sm:py-12"
+    >
+      <SectionHead
+        eyebrow="Daftar Racikan & Harga"
+        title="Menu Kopi Sewu Hari Ini"
+        subtitle="Pemesanan dilakukan langsung di lokasi gerobak kepada barista kami."
+        right={
+          <label className="relative block w-full md:w-72">
+            <span className="sr-only">Cari menu</span>
+            <Icon
+              name="search"
+              size={16}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
+            />
+            <input
+              type="text"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Cari nama menu…"
+              className="h-12 w-full rounded-full border-2 border-line bg-white pl-10 pr-4 text-sm font-semibold text-espresso outline-none placeholder:font-medium placeholder:text-muted/70 focus:border-amber"
+            />
+          </label>
+        }
+      />
 
-        <div className="relative w-full md:w-72">
-          <Search className="w-4 h-4 text-[#6E5D52] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari menu kopi atau matcha..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-[#EFE6DC] text-sm text-[#2B1B12] placeholder:text-[#6E5D52]/60 focus:outline-none focus:border-[#D97724]"
-          />
-        </div>
-      </div>
-
-      {/* Filter Kategori */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-6">
-        {CATEGORIES.map((category) => (
+      <div
+        className="no-scrollbar -mx-1 mb-4 flex gap-2 overflow-x-auto px-1 pb-1"
+        role="tablist"
+        aria-label="Kategori menu"
+      >
+        {CATEGORIES.map((c) => (
           <button
-            key={category}
-            onClick={() => setSelectedCategory(category)}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-              selectedCategory === category
-                ? 'bg-[#2B1B12] text-white shadow-sm'
-                : 'bg-white text-[#6E5D52] border border-[#EFE6DC] hover:text-[#2B1B12]'
+            key={c}
+            role="tab"
+            type="button"
+            aria-selected={cat === c}
+            onClick={() => setCat(c)}
+            className={`h-10 shrink-0 rounded-full border-2 px-4 text-[13px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-amber ${
+              cat === c
+                ? "border-espresso bg-espresso text-cream"
+                : "border-line bg-white text-muted"
             }`}
           >
-            {category}
+            {c}
           </button>
         ))}
       </div>
 
-      {/* Grid Menu */}
-      {filteredMenus.length === 0 ? (
-        <div className="bg-white rounded-2xl p-10 text-center border border-[#EFE6DC]">
-          <p className="text-sm text-[#6E5D52]">
-            Menu yang kamu cari tidak ditemukan. Coba kata kunci lain.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          {filteredMenus.map((item) => (
+      {loading ? (
+        <div className="grid grid-cols-1 gap-3 xs:grid-cols-2 lg:grid-cols-3 lg:gap-5">
+          {Array.from({ length: 6 }, (_, i) => (
             <div
-              key={item.id}
-              onClick={() => onSelectMenu(item)}
-              className="group cursor-pointer bg-white rounded-2xl p-5 border border-[#EFE6DC] hover:border-[#D97724]/60 hover:shadow-md transition-all flex flex-col justify-between"
+              key={i}
+              className="h-72 animate-pulse rounded-3xl bg-white shadow-card"
+            />
+          ))}
+        </div>
+      ) : error ? (
+        <div className="rounded-2xl bg-white p-10 text-center shadow-card">
+          <p className="text-sm text-muted">{error}</p>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-4 h-10 rounded-full bg-espresso px-5 text-[13px] font-bold text-cream"
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#F4EDE4] text-[#6E5D52]">
-                    {item.category}
-                  </span>
-                  {item.tag && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#FDF3E7] text-[#D97724]">
-                      <Sparkles className="w-3 h-3" /> {item.tag}
+              Coba lagi
+            </button>
+          )}
+        </div>
+      ) : list.length === 0 ? (
+        <p className="rounded-2xl bg-white p-10 text-center text-sm text-muted shadow-card">
+          Menu yang kamu cari tidak ditemukan. Coba kata kunci lain.
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 xs:grid-cols-2 lg:grid-cols-3 lg:gap-5">
+          {list.map((m, i) => (
+            <Reveal key={m.menu_id} delay={Math.min(i, 5) * 70}>
+              <button
+                type="button"
+                onClick={() => onSelectMenu(m)}
+                className={`${m.is_available ? "" : "opacity-60"} group flex h-full w-full flex-col overflow-hidden rounded-3xl bg-white text-left shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-float active:scale-[.99] focus-visible:outline-2 focus-visible:outline-amber`}
+              >
+                <div className="relative p-2">
+                  <MenuImage
+                    name={m.menu_name}
+                    category={m.category}
+                    src={m.image_url}
+                    className="rounded-[1.25rem] [&_svg]:transition-transform [&_svg]:duration-500 group-hover:[&_svg]:scale-110"
+                  />
+                  {!m.is_available && (
+                    <span className="absolute right-4 top-4 inline-flex items-center rounded-full bg-espresso/85 px-2.5 py-1 text-[11px] font-bold text-cream">
+                      Habis
                     </span>
                   )}
+                  <span className="glass absolute bottom-4 left-4 rounded-full px-3 py-1 text-sm font-extrabold tabular-nums text-espresso">
+                    {rupiah(m.price)}
+                  </span>
                 </div>
-
-                <h3 className="font-serif text-lg font-bold text-[#2B1B12] group-hover:text-[#D97724] transition-colors">
-                  {item.name}
-                </h3>
-                <p className="text-xs text-[#6E5D52] leading-relaxed mt-1.5">
-                  {item.shortDesc}
-                </p>
-              </div>
-
-              <div className="mt-5 pt-3.5 border-t border-[#F4EDE4] flex items-center justify-between">
-                <span className="font-bold text-base text-[#2B1B12]">
-                  {formatRupiah(item.price)}
-                </span>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#D97724] group-hover:translate-x-0.5 transition-transform">
-                  <Info className="w-3.5 h-3.5" /> Detail Racikan
-                </span>
-              </div>
-            </div>
+                <div className="flex flex-1 flex-col px-4 pb-4 pt-2">
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-amber-deep">
+                    {m.category}
+                  </span>
+                  <h3 className="mt-1 text-[1.15rem] leading-snug text-espresso">
+                    {m.menu_name}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">
+                    {UNIT_LABEL[m.unit_type] ?? m.unit_type}
+                  </p>
+                  <div className="mt-auto flex items-center justify-between pt-4">
+                    <span className="text-xs font-bold text-espresso">
+                      Lihat detail
+                    </span>
+                    <span className="grid size-9 place-items-center rounded-full bg-sand text-espresso transition-colors group-hover:bg-amber group-hover:text-white">
+                      <Icon name="arrowRight" size={16} />
+                    </span>
+                  </div>
+                </div>
+              </button>
+            </Reveal>
           ))}
         </div>
       )}
