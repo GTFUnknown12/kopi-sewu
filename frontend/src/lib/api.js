@@ -1,3 +1,5 @@
+import axios from "axios";
+
 // Frontend HANYA bicara ke Express. Dilarang memanggil layanan AI/Gemini langsung.
 const BASE = `${import.meta.env.VITE_API_URL ?? ""}/api/v1`;
 export const SESSION_KEY = "ks_session";
@@ -18,37 +20,50 @@ export function getToken() {
   }
 }
 
+// Satu instance Axios untuk seluruh aplikasi (alamat dasar + header JSON).
+const http = axios.create({
+  baseURL: BASE,
+  headers: { "Content-Type": "application/json" },
+});
+
 /**
  * @param {string} path  contoh: '/dashboard/summary'
- * @param {RequestInit & {auth?: boolean}} options  auth=false untuk endpoint publik (mis. login)
+ * @param {{method?: string, body?: string|object, headers?: object, signal?: AbortSignal, auth?: boolean}} options
+ *   auth=false untuk endpoint publik (mis. login). `body` boleh string JSON atau objek.
  */
-export async function api(path, { auth = true, headers, ...options } = {}) {
+export async function api(
+  path,
+  { auth = true, headers, body, method = "GET", signal } = {},
+) {
   const token = auth ? getToken() : null;
-  let res;
   try {
-    res = await fetch(`${BASE}${path}`, {
-      ...options,
+    const res = await http.request({
+      url: path,
+      method,
+      data: body,
+      signal,
       headers: {
-        "Content-Type": "application/json",
         ...(token && { Authorization: `Bearer ${token}` }),
         ...headers,
       },
     });
-  } catch {
-    throw new ApiError(
-      "Tidak dapat terhubung ke server. Periksa koneksi Anda lalu coba lagi.",
-    );
-  }
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
+    return res.data;
+  } catch (e) {
+    if (axios.isCancel(e)) throw e; // dibatalkan dengan AbortController: teruskan apa adanya
+    // Tidak ada respons dari server (offline / server mati)
+    if (!e.response) {
+      throw new ApiError(
+        "Tidak dapat terhubung ke server. Periksa koneksi Anda lalu coba lagi.",
+      );
+    }
+    const { status, data } = e.response;
     // Token ditolak -> beri tahu AuthProvider agar logout otomatis
-    if (res.status === 401 && auth && token)
+    if (status === 401 && auth && token)
       window.dispatchEvent(new Event("ks:unauthorized"));
     throw new ApiError(
-      body.message ?? `Terjadi kesalahan (HTTP ${res.status})`,
-      res.status,
-      body.error ?? "",
+      data?.message ?? `Terjadi kesalahan (HTTP ${status})`,
+      status,
+      data?.error ?? "",
     );
   }
-  return res.json();
 }
