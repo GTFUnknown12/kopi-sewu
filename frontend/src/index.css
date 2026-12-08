@@ -216,3 +216,8 @@ h3,
     transform: none;
   }
 }
+
+.ks-pin {
+  background: none;
+  border: 0;
+}

@@ -6,6 +6,7 @@ import { query } from "../db/pool.js";
 // Kelola akun staf (khusus admin; pemasangan middleware ada di routes/index.js).
 //   GET    /api/v1/admin/staff            daftar staf aktif
 //   POST   /api/v1/admin/staff            daftarkan staf baru
+//   PATCH  /api/v1/admin/staff/:user_id   pindah gerobak tugas dan/atau reset kata sandi
 //   DELETE /api/v1/admin/staff/:user_id   hapus staf (atau nonaktifkan bila punya riwayat)
 const router = Router();
 
@@ -84,12 +85,10 @@ router.post("/", async (req, res, next) => {
   try {
     const parsed = createSchema.safeParse(req.body);
     if (!parsed.success) {
-      return res
-        .status(400)
-        .json({
-          error: "VALIDATION_ERROR",
-          message: parsed.error.issues[0].message,
-        });
+      return res.status(400).json({
+        error: "VALIDATION_ERROR",
+        message: parsed.error.issues[0].message,
+      });
     }
     const { full_name, username, password, assigned_cart_id } = parsed.data;
 
@@ -97,23 +96,19 @@ router.post("/", async (req, res, next) => {
       assigned_cart_id,
     ]);
     if (!cart.rows[0]) {
-      return res
-        .status(400)
-        .json({
-          error: "VALIDATION_ERROR",
-          message: "Gerobak yang dipilih tidak ditemukan",
-        });
+      return res.status(400).json({
+        error: "VALIDATION_ERROR",
+        message: "Gerobak yang dipilih tidak ditemukan",
+      });
     }
     const dup = await query("SELECT 1 FROM users WHERE username = $1", [
       username,
     ]);
     if (dup.rows[0]) {
-      return res
-        .status(409)
-        .json({
-          error: "CONFLICT",
-          message: "Username sudah dipakai. Gunakan username lain.",
-        });
+      return res.status(409).json({
+        error: "CONFLICT",
+        message: "Username sudah dipakai. Gunakan username lain.",
+      });
     }
 
     const hash = await bcrypt.hash(password, 10);
@@ -134,12 +129,10 @@ router.post("/", async (req, res, next) => {
           username,
         ]);
         if (again.rows[0]) {
-          return res
-            .status(409)
-            .json({
-              error: "CONFLICT",
-              message: "Username sudah dipakai. Gunakan username lain.",
-            });
+          return res.status(409).json({
+            error: "CONFLICT",
+            message: "Username sudah dipakai. Gunakan username lain.",
+          });
         }
       }
     }
@@ -148,6 +141,71 @@ router.post("/", async (req, res, next) => {
       userId,
     ]);
     res.status(201).json({ staff: toStaff(rows[0]) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const patchSchema = z
+  .object({
+    assigned_cart_id: z
+      .string()
+      .trim()
+      .min(1, "Pilih gerobak untuk staf ini")
+      .max(10),
+    password: z
+      .string()
+      .min(8, "Kata sandi minimal 8 karakter")
+      .refine(
+        (v) => Buffer.byteLength(v) <= 72,
+        "Kata sandi terlalu panjang (maks. 72 karakter)",
+      ),
+  })
+  .partial()
+  .refine((o) => Object.keys(o).length > 0, "Tidak ada perubahan yang dikirim");
+
+router.patch("/:user_id", async (req, res, next) => {
+  try {
+    const parsed = patchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res
+        .status(400)
+        .json({
+          error: "VALIDATION_ERROR",
+          message: parsed.error.issues[0].message,
+        });
+    }
+    const { assigned_cart_id, password } = parsed.data;
+    const found = await query(
+      "SELECT user_id FROM users WHERE user_id = $1 AND role = 'staff'",
+      [req.params.user_id],
+    );
+    if (!found.rows[0])
+      return res
+        .status(404)
+        .json({ error: "NOT_FOUND", message: "Akun staf tidak ditemukan" });
+    if (assigned_cart_id) {
+      const cart = await query("SELECT 1 FROM carts WHERE cart_id = $1", [
+        assigned_cart_id,
+      ]);
+      if (!cart.rows[0])
+        return res
+          .status(400)
+          .json({
+            error: "VALIDATION_ERROR",
+            message: "Gerobak yang dipilih tidak ditemukan",
+          });
+    }
+    const hash = password ? await bcrypt.hash(password, 10) : null;
+    await query(
+      `UPDATE users SET assigned_cart_id = COALESCE($2, assigned_cart_id), password_hash = COALESCE($3, password_hash)
+        WHERE user_id = $1`,
+      [req.params.user_id, assigned_cart_id ?? null, hash],
+    );
+    const { rows } = await query(`${SELECT_STAFF} WHERE u.user_id = $1`, [
+      req.params.user_id,
+    ]);
+    res.json({ staff: toStaff(rows[0]), password_changed: Boolean(password) });
   } catch (e) {
     next(e);
   }

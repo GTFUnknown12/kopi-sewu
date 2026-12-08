@@ -9,10 +9,13 @@ import {
 import BrandMark from "../components/BrandMark.jsx";
 import Icon from "../components/Icon.jsx";
 import { useAuth } from "../lib/auth.jsx";
+import { FilterProvider } from "../lib/filters.jsx";
 
 const NAV = [
   { to: "/admin", label: "Ringkasan", end: true, icon: "grid" },
   { to: "/admin/gerobak", label: "Gerobak & Staf", icon: "truck" },
+  { to: "/admin/menu", label: "Menu", icon: "coffee" },
+  { to: "/admin/transaksi", label: "Transaksi", icon: "receipt" },
   { to: "/admin/laporan", label: "Laporan", icon: "fileText" },
   // Hanya saat `npm run dev`: cek endpoint mana yang sudah live / masih placeholder.
   ...(import.meta.env.DEV
@@ -162,7 +165,9 @@ export default function AdminLayout() {
       </div>
 
       <main className="min-w-0 flex-1 p-3 xs:p-4 sm:p-6">
-        <Outlet />
+        <FilterProvider>
+          <Outlet />
+        </FilterProvider>
       </main>
     </div>
   );

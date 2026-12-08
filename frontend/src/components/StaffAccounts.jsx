@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import Card from "./Card.jsx";
-import PlaceholderBadge from "./PlaceholderBadge.jsx";
 import { Pill, btnGhost } from "./ui.jsx";
 import { api } from "../lib/api.js";
 import { EP } from "../lib/endpoints.js";
-import { STAFF_PLACEHOLDER } from "../lib/adminData.js";
 
 const field =
   "mt-1 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-espresso focus-visible:outline-2 focus-visible:outline-amber";
@@ -14,14 +12,15 @@ const EMPTY = {
   password: "",
   assigned_cart_id: "",
 };
-const isMissing = (e) => e.status === 404 || e.status === 501;
 
-// Akun staf: daftar, tambah, hapus. Kontrak: GET/POST /admin/staff, DELETE /admin/staff/:user_id.
-// Selama endpoint belum ada (404/501) layar berjalan dengan data contoh di memori (lencana "Data contoh").
+// Akun staf (data langsung dari DB): daftar, tambah, ubah gerobak/reset sandi, hapus.
+// Kontrak: GET/POST /admin/staff, PATCH/DELETE /admin/staff/:user_id.
 export default function StaffAccounts({ carts }) {
   const [list, setList] = useState(null);
   const [dbCarts, setDbCarts] = useState(null); // gerobak asli dari DB (dikirim bersama daftar staf)
-  const [demo, setDemo] = useState(false);
+  const [editId, setEditId] = useState(null);
+  const [edit, setEdit] = useState({ assigned_cart_id: "", password: "" });
+  const [editErr, setEditErr] = useState("");
   const [loadErr, setLoadErr] = useState("");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY);
@@ -41,10 +40,7 @@ export default function StaffAccounts({ carts }) {
       })
       .catch((e) => {
         if (!alive) return;
-        if (isMissing(e)) {
-          setDemo(true);
-          setList(STAFF_PLACEHOLDER);
-        } else setLoadErr(e.message);
+        setLoadErr(e.message);
       });
     return () => {
       alive = false;
@@ -78,24 +74,7 @@ export default function StaffAccounts({ carts }) {
       setForm(EMPTY);
       setOpen(false);
     } catch (err) {
-      if (isMissing(err)) {
-        // Backend belum tersedia: simpan hanya di layar
-        const staff = {
-          user_id: `STF-${String(list.length + 1).padStart(3, "0")}`,
-          full_name: body.full_name,
-          username: body.username,
-          assigned_cart_id: body.assigned_cart_id,
-          cart_name: cartName(body.assigned_cart_id),
-          is_account_active: true,
-        };
-        setDemo(true);
-        setList((l) => [staff, ...l]);
-        setNotice(
-          "Contoh: akun hanya tampil di layar, belum tersimpan ke database.",
-        );
-        setForm(EMPTY);
-        setOpen(false);
-      } else setFormErr(err.message);
+      setFormErr(err.message);
     } finally {
       setSaving(false);
     }
@@ -109,12 +88,40 @@ export default function StaffAccounts({ carts }) {
       setList((l) => l.filter((x) => x.user_id !== s.user_id));
       setNotice(r.message ?? "Akun staf dihapus.");
     } catch (err) {
-      if (isMissing(err) && demo) {
-        setList((l) => l.filter((x) => x.user_id !== s.user_id));
-      } else setNotice(`Gagal menghapus: ${err.message}`);
+      setNotice(`Gagal menghapus: ${err.message}`);
     } finally {
       setBusyId(null);
       setConfirmId(null);
+    }
+  };
+
+  const startEdit = (s) => {
+    setEditId(s.user_id);
+    setEdit({ assigned_cart_id: s.assigned_cart_id ?? "", password: "" });
+    setEditErr("");
+  };
+  const saveEdit = async (s) => {
+    setEditErr("");
+    const body = {};
+    if (edit.assigned_cart_id && edit.assigned_cart_id !== s.assigned_cart_id)
+      body.assigned_cart_id = edit.assigned_cart_id;
+    if (edit.password) body.password = edit.password;
+    if (!Object.keys(body).length) return setEditId(null);
+    setBusyId(s.user_id);
+    try {
+      const r = await api(EP.staffAccount(s.user_id), {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      });
+      setList((l) => l.map((x) => (x.user_id === s.user_id ? r.staff : x)));
+      setNotice(
+        `Perubahan akun ${s.full_name} tersimpan${r.password_changed ? " (kata sandi diganti)" : ""}.`,
+      );
+      setEditId(null);
+    } catch (err) {
+      setEditErr(err.message);
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -125,7 +132,6 @@ export default function StaffAccounts({ carts }) {
       className="mt-4"
       action={
         <div className="flex items-center gap-2">
-          <PlaceholderBadge show={demo} endpoint={EP.staffAccounts} />
           <button
             type="button"
             className={btnGhost}
@@ -300,11 +306,75 @@ export default function StaffAccounts({ carts }) {
                   <button
                     type="button"
                     className={btnGhost}
+                    onClick={() =>
+                      editId === s.user_id ? setEditId(null) : startEdit(s)
+                    }
+                    aria-expanded={editId === s.user_id}
+                  >
+                    Ubah
+                  </button>
+                  <button
+                    type="button"
+                    className={btnGhost}
                     onClick={() => setConfirmId(s.user_id)}
                     aria-label={`Hapus akun ${s.full_name}`}
                   >
                     Hapus
                   </button>
+                </div>
+              )}
+              {editId === s.user_id && (
+                <div className="grid w-full gap-3 rounded-2xl bg-cream p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                  <label className="text-xs font-semibold text-espresso">
+                    Pindah ke gerobak
+                    <select
+                      className={field}
+                      value={edit.assigned_cart_id}
+                      onChange={(e) =>
+                        setEdit((x) => ({
+                          ...x,
+                          assigned_cart_id: e.target.value,
+                        }))
+                      }
+                    >
+                      <option value="">Pilih gerobak…</option>
+                      {cartOptions.map((c) => (
+                        <option key={c.cart_id} value={c.cart_id}>
+                          {c.cart_name ?? c.cart_id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-espresso">
+                    Reset kata sandi (kosongkan jika tidak diubah)
+                    <input
+                      className={field}
+                      type="password"
+                      minLength={8}
+                      maxLength={72}
+                      autoComplete="new-password"
+                      value={edit.password}
+                      onChange={(e) =>
+                        setEdit((x) => ({ ...x, password: e.target.value }))
+                      }
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={busyId === s.user_id}
+                    onClick={() => saveEdit(s)}
+                    className="min-h-10 rounded-xl bg-gradient-amber px-4 text-sm font-semibold text-espresso disabled:opacity-50"
+                  >
+                    {busyId === s.user_id ? "Menyimpan…" : "Simpan"}
+                  </button>
+                  {editErr && (
+                    <p
+                      role="alert"
+                      className="text-xs font-semibold text-red sm:col-span-3"
+                    >
+                      {editErr}
+                    </p>
+                  )}
                 </div>
               )}
             </li>

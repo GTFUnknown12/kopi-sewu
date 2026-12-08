@@ -5,11 +5,17 @@ import { useResource } from "../lib/adminData.js";
 import {
   LOCATIONS_PLACEHOLDER,
   MENU_PLACEHOLDER,
+  endShift,
+  getCurrentShift,
+  getDayTransactions,
   jamWib,
   localTxId,
+  startShift,
   submitTransaction,
   tanggalPanjang,
   toList,
+  useClosingClock,
+  useRemote,
 } from "../lib/staffData.js";
 import { rupiah } from "../lib/format.js";
 import Icon from "../components/Icon.jsx";
@@ -32,6 +38,14 @@ import {
   LocationDenied,
   ReceiptSheet,
 } from "../components/staff/Overlays.jsx";
+import {
+  ClosingNotice,
+  EndShiftSheet,
+  ShiftResultSheet,
+  StartShiftSheet,
+} from "../components/staff/Shift.jsx";
+import HistoryPanel from "../components/staff/History.jsx";
+import { useLocationSharing } from "../lib/useLocationSharing.js";
 
 // Hanya saat `npm run dev`: /staf?preview=1 melewati login supaya bisa dipratinjau di banyak ukuran HP.
 const DEMO_USER = {
@@ -63,17 +77,37 @@ export default function StaffPortal() {
   useViewportCover();
 
   const online = useOnline();
-  const menuRes = useResource("/menu", MENU_PLACEHOLDER);
-  const locRes = useResource("/locations", LOCATIONS_PLACEHOLDER);
+  // Data contoh HANYA untuk pratinjau dev (?preview=1). Di produksi, endpoint hilang = error jelas.
+  const realOnly = (r, label) =>
+    !preview && r.isPlaceholder
+      ? {
+          ...r,
+          data: null,
+          isPlaceholder: false,
+          error: `${label} belum tersedia di server.`,
+        }
+      : r;
+  const menuRes = realOnly(
+    useResource("/menu", MENU_PLACEHOLDER),
+    "Daftar menu",
+  );
+  const locRes = realOnly(
+    useResource("/locations", LOCATIONS_PLACEHOLDER),
+    "Daftar lokasi",
+  );
   const menu = useMemo(() => toList(menuRes.data, "menu"), [menuRes.data]);
   const locations = useMemo(
     () => toList(locRes.data, "locations"),
     [locRes.data],
   );
 
-  const [active, setActive] = useState(false);
+  const [view, setView] = useState("kasir"); // "kasir" | "riwayat"
+  const [previewActive, setPreviewActive] = useState(false);
   const [locationId, setLocationId] = useState("");
-  const [gps, setGps] = useState({ state: "idle", time: "" });
+  const [sheet, setSheet] = useState(null); // "start" | "end"
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [sheetError, setSheetError] = useState("");
+  const [shiftResult, setShiftResult] = useState(null);
   const [mode, setMode] = useState("satuan");
   const [cat, setCat] = useState("Semua");
   const [qty, setQty] = useState({});
@@ -84,13 +118,61 @@ export default function StaffPortal() {
   const [receipt, setReceipt] = useState(null);
   const [deniedOpen, setDeniedOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [shift, setShift] = useState({
-    items: 0,
-    omzet: 0,
-    count: 0,
-    last: "",
-  });
   const seq = useRef(0);
+
+  // Status shift & transaksi hari ini berasal dari SERVER (satu-satunya sumber kebenaran).
+  const skipNet = !user || preview;
+  const shiftRes = useRemote(getCurrentShift, [], { skip: skipNet });
+  const snap = shiftRes.data;
+  const activeShift = snap?.shift ?? null;
+  const today = snap?.wib?.date;
+  const dayRes = useRemote(() => getDayTransactions(today), [today], {
+    skip: skipNet || !today,
+  });
+  const clock = useClosingClock(snap);
+  const active = preview ? previewActive : !!activeShift;
+  const reloadShift = shiftRes.reload;
+  const reloadDay = dayRes.reload;
+
+  // Lokasi mengikuti shift yang berjalan (terkunci selama shift aktif).
+  useEffect(() => {
+    if (activeShift) setLocationId(activeShift.location_id);
+  }, [activeShift?.shift_id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Jam closing terlewati saat halaman terbuka: muat ulang agar status kunci mengikuti server.
+  useEffect(() => {
+    if (clock?.closed && snap && !snap.closing.is_closed) {
+      reloadShift();
+      reloadDay();
+    }
+  }, [clock?.closed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Kembali dari tab Riwayat: ringkasan shift harus ikut perubahan.
+  useEffect(() => {
+    if (view === "kasir" && today) reloadDay();
+  }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const shiftRows = useMemo(
+    () =>
+      (dayRes.data?.rows ?? []).filter(
+        (r) => activeShift && r.shift_id === activeShift.shift_id,
+      ),
+    [dayRes.data, activeShift],
+  );
+  const shift = {
+    items: shiftRows.reduce((s, r) => s + r.qty, 0),
+    omzet: shiftRows.reduce((s, r) => s + r.total_price, 0),
+    count: shiftRows.length,
+    last: shiftRows[0] ? `${shiftRows[0].time} WIB` : "",
+  };
+  const soldCups = (dayRes.data?.rows ?? [])
+    .filter(
+      (r) =>
+        activeShift &&
+        r.shift_id === activeShift.shift_id &&
+        r.unit_type === "cup",
+    )
+    .reduce((s, r) => s + r.qty, 0);
 
   useEffect(() => {
     if (!banner) return;
@@ -132,21 +214,14 @@ export default function StaffPortal() {
     [],
   );
 
-  const updateGps = useCallback(() => {
-    if (!("geolocation" in navigator))
-      return setGps({ state: "error", time: "" });
-    setGps({ state: "loading", time: "" });
-    navigator.geolocation.getCurrentPosition(
-      () => setGps({ state: "ok", time: jamWib() }),
-      (err) => {
-        if (err.code === 1) {
-          setGps({ state: "denied", time: "" });
-          setDeniedOpen(true);
-        } else setGps({ state: "error", time: "" });
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 },
-    );
-  }, []);
+  // Selama shift aktif, posisi GPS dikirim terus ke server -> tampil live di peta customer.
+  const { gps, refresh: updateGps } = useLocationSharing({
+    enabled: !!activeShift && !preview && !clock?.closed,
+    onDenied: () => setDeniedOpen(true),
+    onShiftGone: () => {
+      reloadShift();
+    },
+  });
 
   if (!user) return <Navigate to="/" replace />;
   if (user.role === "admin") return <Navigate to="/admin" replace />;
@@ -169,20 +244,29 @@ export default function StaffPortal() {
       return;
     }
     if (!lines.length || saving) return;
+    if (clock?.closed) {
+      setBanner({
+        kind: "error",
+        text: `Sudah lewat jam closing (${clock.closingTime}).`,
+      });
+      return;
+    }
     setInvalid(false);
     setSaving(true);
     try {
-      const res = await submitTransaction({
+      const payload = {
         mode,
         location_id: locationId,
         payment_method: payment,
         items: lines.map(({ menu_id, qty: q }) => ({ menu_id, qty: q })),
-      });
+      };
+      // Pratinjau dev tanpa login: struk lokal bertanda demo. Selain itu SELALU ke server.
+      const res = preview ? { demo: true } : await submitTransaction(payload);
       seq.current += 1;
       const time = jamWib();
       setReceipt({
         id: res.transaction_id
-          ? `#${res.transaction_id}`
+          ? `#${res.transaction_id}${res.transaction_ids?.length > 1 ? ` (+${res.transaction_ids.length - 1})` : ""}`
           : localTxId(seq.current),
         demo: res.demo,
         qty: totalQty,
@@ -192,17 +276,14 @@ export default function StaffPortal() {
         mode,
         time,
       });
-      setShift((s) => ({
-        items: s.items + totalQty,
-        omzet: s.omzet + total,
-        count: s.count + 1,
-        last: time,
-      }));
+      reloadDay();
     } catch (e) {
       setBanner({
         kind: "error",
         text: e.message || "Gagal menyimpan. Coba lagi.",
       });
+      // shift/closing berubah di server (mis. sudah closing): sinkronkan tampilan
+      if (e.status === 409 || e.status === 403) reloadShift();
     } finally {
       setSaving(false);
     }
@@ -211,6 +292,71 @@ export default function StaffPortal() {
   const reset = () => {
     setReceipt(null);
     mode === "satuan" ? setQty({}) : setBatch({});
+  };
+
+  const notify = (kind, text) => setBanner({ kind, text });
+  const locationName =
+    locations.find((l) => l.location_id === locationId)?.location_name ?? "";
+
+  const toggleShift = (on) => {
+    if (sheetBusy) return;
+    if (preview) {
+      setPreviewActive(on);
+      if (on) setInvalid(false);
+      return;
+    }
+    setSheetError("");
+    if (on) {
+      if (!locationId) {
+        setInvalid(true);
+        setBanner({ kind: "error", text: "Pilih lokasi mangkal dulu!" });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      if (clock?.closed) {
+        setBanner({
+          kind: "error",
+          text: `Sudah lewat jam closing (${clock.closingTime}). Shift baru tidak bisa dimulai.`,
+        });
+        return;
+      }
+      setInvalid(false);
+      setSheet("start");
+    } else if (activeShift) setSheet("end");
+  };
+
+  const submitStart = async ({ cup_dibawa, weather }) => {
+    setSheetBusy(true);
+    setSheetError("");
+    try {
+      await startShift({ location_id: locationId, cup_dibawa, weather });
+      setSheet(null);
+      setBanner({ kind: "success", text: "Shift dimulai. Selamat jualan!" });
+      reloadShift();
+      reloadDay();
+    } catch (e) {
+      setSheetError(e.message);
+      if (e.status === 409) reloadShift();
+    } finally {
+      setSheetBusy(false);
+    }
+  };
+
+  const submitEnd = async (payload) => {
+    setSheetBusy(true);
+    setSheetError("");
+    try {
+      const r = await endShift(payload);
+      setSheet(null);
+      setShiftResult(r);
+      reloadShift();
+      reloadDay();
+    } catch (e) {
+      setSheetError(e.message);
+      if (e.status === 409) reloadShift();
+    } finally {
+      setSheetBusy(false);
+    }
   };
 
   const out = () => {
@@ -243,116 +389,203 @@ export default function StaffPortal() {
           </p>
         </div>
 
-        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-5">
-          <div className="space-y-3 lg:sticky lg:top-20 lg:space-y-4">
-            <StatusCard
-              active={active}
-              invalid={invalid && !active}
-              onChange={(v) => {
-                setActive(v);
-                if (v) setInvalid(false);
-              }}
-            />
-            <LocationCard
-              locations={locations}
-              locationId={locationId}
-              onLocation={(v) => {
-                setLocationId(v);
-                if (v) setInvalid(false);
-              }}
-              gps={gps}
-              onUpdateGps={updateGps}
-              invalid={invalid && !locationId}
-              isPlaceholder={locRes.isPlaceholder}
-            />
-            <div className="hidden lg:block">
-              <ShiftSummary
-                cups={shift.items}
-                omzet={rupiah(shift.omzet)}
-                last={shift.last}
-                count={shift.count}
+        {!preview && shiftRes.error && !snap && (
+          <p
+            role="alert"
+            className="mb-3 rounded-xl bg-red-soft p-4 text-center text-sm font-medium text-red"
+          >
+            {shiftRes.error}{" "}
+            <button
+              type="button"
+              onClick={reloadShift}
+              className="font-bold underline"
+            >
+              Coba lagi
+            </button>
+          </p>
+        )}
+        <ClosingNotice clock={clock} />
+
+        <div
+          role="tablist"
+          className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-sand p-1"
+        >
+          {[
+            ["kasir", "Kasir"],
+            ["riwayat", "Riwayat Harian"],
+          ].map(([v, label]) => (
+            <button
+              key={v}
+              role="tab"
+              type="button"
+              aria-selected={view === v}
+              disabled={v === "riwayat" && !today}
+              onClick={() => setView(v)}
+              className={`h-11 rounded-lg text-sm font-bold transition-all focus-visible:outline-2 focus-visible:outline-amber disabled:opacity-50 ${
+                view === v ? "bg-espresso text-cream shadow-card" : "text-muted"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {view === "riwayat" && today ? (
+          <HistoryPanel
+            today={today}
+            menu={menu}
+            notify={notify}
+            onChanged={reloadDay}
+          />
+        ) : (
+          <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-5">
+            <div className="space-y-3 lg:sticky lg:top-20 lg:space-y-4">
+              <StatusCard
+                active={active}
+                invalid={invalid && !active}
+                onChange={toggleShift}
               />
-            </div>
-          </div>
-
-          <div className="space-y-3 lg:space-y-4">
-            <section className="rounded-2xl bg-white p-3 shadow-card xs:p-3.5 sm:p-5">
-              <div className="mb-3 flex items-center justify-between gap-2 px-0.5">
-                <div className="flex items-center gap-2 text-sm font-bold text-espresso">
-                  <span className="grid size-7 place-items-center rounded-lg bg-amber-soft text-amber-deep">
-                    <Icon name="receipt" size={16} />
-                  </span>
-                  Input Transaksi
-                </div>
-                <PlaceholderBadge
-                  show={menuRes.isPlaceholder}
-                  endpoint="GET /api/v1/menu"
-                />
-              </div>
-              <ModeTabs mode={mode} onMode={setMode} />
-
-              {menuRes.loading ? (
-                <p className="mt-4 rounded-xl bg-cream p-6 text-center text-sm text-muted">
-                  Memuat menu…
-                </p>
-              ) : menuRes.error ? (
+              {locRes.error && (
                 <p
                   role="alert"
-                  className="mt-4 rounded-xl bg-red-soft p-4 text-center text-sm font-medium text-red"
+                  className="rounded-xl bg-red-soft p-3 text-sm font-semibold text-red"
                 >
-                  {menuRes.error}
+                  {locRes.error}
                 </p>
-              ) : mode === "satuan" ? (
-                <>
-                  <CategoryChips value={cat} onChange={setCat} />
-                  <MenuGrid items={visible} qty={qty} onStep={step} />
-                  <PaymentPicker value={payment} onChange={setPayment} />
-                </>
-              ) : (
-                <>
-                  <BatchList items={menu} qty={batch} onSet={setBatchQty} />
-                  <PaymentPicker value={payment} onChange={setPayment} />
-                </>
               )}
-            </section>
-
-            <div className="lg:hidden">
-              <ShiftSummary
-                cups={shift.items}
-                omzet={rupiah(shift.omzet)}
-                last={shift.last}
-                count={shift.count}
+              <LocationCard
+                locations={locations}
+                locationId={locationId}
+                onLocation={(v) => {
+                  setLocationId(v);
+                  if (v) setInvalid(false);
+                }}
+                gps={gps}
+                onUpdateGps={updateGps}
+                invalid={invalid && !locationId}
+                isPlaceholder={locRes.isPlaceholder}
+                locked={!preview && !!activeShift}
               />
+              <div className="hidden lg:block">
+                <ShiftSummary
+                  cups={shift.items}
+                  omzet={rupiah(shift.omzet)}
+                  last={shift.last}
+                  count={shift.count}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 lg:space-y-4">
+              <section className="rounded-2xl bg-white p-3 shadow-card xs:p-3.5 sm:p-5">
+                <div className="mb-3 flex items-center justify-between gap-2 px-0.5">
+                  <div className="flex items-center gap-2 text-sm font-bold text-espresso">
+                    <span className="grid size-7 place-items-center rounded-lg bg-amber-soft text-amber-deep">
+                      <Icon name="receipt" size={16} />
+                    </span>
+                    Input Transaksi
+                  </div>
+                  <PlaceholderBadge
+                    show={menuRes.isPlaceholder}
+                    endpoint="GET /api/v1/menu"
+                  />
+                </div>
+                <ModeTabs mode={mode} onMode={setMode} />
+
+                {menuRes.loading ? (
+                  <p className="mt-4 rounded-xl bg-cream p-6 text-center text-sm text-muted">
+                    Memuat menu…
+                  </p>
+                ) : menuRes.error ? (
+                  <p
+                    role="alert"
+                    className="mt-4 rounded-xl bg-red-soft p-4 text-center text-sm font-medium text-red"
+                  >
+                    {menuRes.error}
+                  </p>
+                ) : mode === "satuan" ? (
+                  <>
+                    <CategoryChips value={cat} onChange={setCat} />
+                    <MenuGrid items={visible} qty={qty} onStep={step} />
+                    <PaymentPicker value={payment} onChange={setPayment} />
+                  </>
+                ) : (
+                  <>
+                    <BatchList items={menu} qty={batch} onSet={setBatchQty} />
+                    <PaymentPicker value={payment} onChange={setPayment} />
+                  </>
+                )}
+              </section>
+
+              <div className="lg:hidden">
+                <ShiftSummary
+                  cups={shift.items}
+                  omzet={rupiah(shift.omzet)}
+                  last={shift.last}
+                  count={shift.count}
+                />
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </main>
 
-      <section
-        aria-label="Ringkasan checkout"
-        className="bg-gradient-espresso pb-safe fixed inset-x-0 bottom-0 z-30 text-cream shadow-float lg:static lg:mx-auto lg:mb-10 lg:max-w-[1120px] lg:rounded-2xl lg:px-2"
-      >
-        <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-3 px-3 py-3 xs:px-4 sm:px-6 lg:px-4">
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-espresso-muted">
-              {mode === "batch" ? "Total rekap" : "Total"} · {payment}
+      {view === "kasir" && (
+        <section
+          aria-label="Ringkasan checkout"
+          className="bg-gradient-espresso pb-safe fixed inset-x-0 bottom-0 z-30 text-cream shadow-float lg:static lg:mx-auto lg:mb-10 lg:max-w-[1120px] lg:rounded-2xl lg:px-2"
+        >
+          <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-3 px-3 py-3 xs:px-4 sm:px-6 lg:px-4">
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-espresso-muted">
+                {mode === "batch" ? "Total rekap" : "Total"} · {payment}
+              </div>
+              <div className="truncate text-base font-extrabold tabular-nums xs:text-lg">
+                {totalQty} item <span className="text-amber">•</span>{" "}
+                {rupiah(total)}
+              </div>
             </div>
-            <div className="truncate text-base font-extrabold tabular-nums xs:text-lg">
-              {totalQty} item <span className="text-amber">•</span>{" "}
-              {rupiah(total)}
-            </div>
+            <button
+              type="button"
+              onClick={save}
+              disabled={
+                saving ||
+                !!clock?.closed ||
+                (totalQty === 0 && active && !!locationId)
+              }
+              className="bg-gradient-amber h-12 shrink-0 rounded-xl px-4 text-[15px] font-bold text-white shadow-cta transition active:scale-[.97] disabled:opacity-50 xs:px-6"
+            >
+              {saving ? "Menyimpan…" : "Simpan Transaksi"}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving || (totalQty === 0 && active && !!locationId)}
-            className="bg-gradient-amber h-12 shrink-0 rounded-xl px-4 text-[15px] font-bold text-white shadow-cta transition active:scale-[.97] disabled:opacity-50 xs:px-6"
-          >
-            {saving ? "Menyimpan…" : "Simpan Transaksi"}
-          </button>
-        </div>
-      </section>
+        </section>
+      )}
 
+      {sheet === "start" && (
+        <StartShiftSheet
+          locationName={locationName}
+          busy={sheetBusy}
+          error={sheetError}
+          onSubmit={submitStart}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet === "end" && activeShift && (
+        <EndShiftSheet
+          shift={activeShift}
+          sold={soldCups}
+          busy={sheetBusy}
+          error={sheetError}
+          onSubmit={submitEnd}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {shiftResult && (
+        <ShiftResultSheet
+          result={shiftResult}
+          onClose={() => setShiftResult(null)}
+        />
+      )}
       {receipt && <ReceiptSheet tx={receipt} onNew={reset} />}
       {deniedOpen && (
         <LocationDenied

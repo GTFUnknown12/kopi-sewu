@@ -131,3 +131,18 @@ CREATE INDEX IF NOT EXISTS idx_tx_cart_loc      ON transactions(cart_id, locatio
 CREATE INDEX IF NOT EXISTS idx_tx_menu_id       ON transactions(menu_id);
 CREATE INDEX IF NOT EXISTS idx_shifts_date      ON shifts(shift_date, cart_id);
 CREATE INDEX IF NOT EXISTS idx_chat_session     ON ai_chat_logs(session_id, created_at);
+
+-- 9. Fitur staf: audit ubah/hapus transaksi + satu shift aktif per gerobak
+--    (sama dengan database/migrations/001_staff_transaction_lock.sql)
+CREATE TABLE IF NOT EXISTS transaction_audit_log (
+    audit_id       SERIAL PRIMARY KEY,
+    transaction_id VARCHAR(15) NOT NULL,
+    shift_id       VARCHAR(20),
+    action         VARCHAR(10) NOT NULL CHECK (action IN ('update', 'delete')),
+    actor_user_id  VARCHAR(15),
+    before_data    JSONB,
+    after_data     JSONB,
+    created_at     TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_audit_tx ON transaction_audit_log(transaction_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_shifts_one_active_per_cart ON shifts(cart_id) WHERE status = 'aktif';

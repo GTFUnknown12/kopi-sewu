@@ -8,6 +8,10 @@ import auth from "../middleware/authMiddleware.js";
 
 const router = Router();
 
+// Hash tiruan: dipakai membandingkan sandi saat username tidak ada, supaya waktu respons
+// "user tidak ada" sama lambatnya dengan "sandi salah" (anti user-enumeration lewat timing).
+const DUMMY_HASH = bcrypt.hashSync("tidak-dipakai-untuk-login", 10);
+
 const loginSchema = z.object({
   username: z.string().trim().min(1, "Username wajib diisi").max(40),
   password: z.string().min(1, "Kata sandi wajib diisi").max(200),
@@ -26,20 +30,16 @@ router.post("/login", async (req, res, next) => {
   try {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
-      return res
-        .status(400)
-        .json({
-          error: "VALIDATION_ERROR",
-          message: parsed.error.issues[0].message,
-        });
+      return res.status(400).json({
+        error: "VALIDATION_ERROR",
+        message: parsed.error.issues[0].message,
+      });
     }
     if (!env.jwtSecret) {
-      return res
-        .status(500)
-        .json({
-          error: "INTERNAL_ERROR",
-          message: "Server belum dikonfigurasi (JWT_SECRET)",
-        });
+      return res.status(500).json({
+        error: "INTERNAL_ERROR",
+        message: "Server belum dikonfigurasi (JWT_SECRET)",
+      });
     }
     const { username, password } = parsed.data;
 
@@ -50,22 +50,22 @@ router.post("/login", async (req, res, next) => {
     );
     const u = rows[0];
     // Pesan sengaja sama untuk "user tidak ada" dan "sandi salah" (anti user-enumeration).
-    const ok = u && (await bcrypt.compare(password, u.password_hash));
+    const match = await bcrypt.compare(
+      password,
+      u?.password_hash ?? DUMMY_HASH,
+    );
+    const ok = !!u && match;
     if (!ok) {
-      return res
-        .status(401)
-        .json({
-          error: "INVALID_CREDENTIALS",
-          message: "Username atau kata sandi salah.",
-        });
+      return res.status(401).json({
+        error: "INVALID_CREDENTIALS",
+        message: "Username atau kata sandi salah.",
+      });
     }
     if (!u.is_account_active) {
-      return res
-        .status(403)
-        .json({
-          error: "ACCOUNT_DISABLED",
-          message: "Akun dinonaktifkan. Hubungi admin Kopi Sewu.",
-        });
+      return res.status(403).json({
+        error: "ACCOUNT_DISABLED",
+        message: "Akun dinonaktifkan. Hubungi admin Kopi Sewu.",
+      });
     }
 
     const token = jwt.sign(
@@ -75,7 +75,7 @@ router.post("/login", async (req, res, next) => {
         assigned_cart_id: u.assigned_cart_id,
       },
       env.jwtSecret,
-      { expiresIn: env.jwtExpiresIn },
+      { expiresIn: env.jwtExpiresIn, algorithm: "HS256" },
     );
     res.json({ token, user: publicUser(u) });
   } catch (e) {
@@ -92,12 +92,10 @@ router.get("/me", auth.verifyToken, async (req, res, next) => {
       [req.user.user_id],
     );
     if (!rows[0] || !rows[0].is_account_active) {
-      return res
-        .status(401)
-        .json({
-          error: "TOKEN_INVALID",
-          message: "Akun tidak ditemukan atau nonaktif",
-        });
+      return res.status(401).json({
+        error: "TOKEN_INVALID",
+        message: "Akun tidak ditemukan atau nonaktif",
+      });
     }
     res.json({ user: publicUser(rows[0]) });
   } catch (e) {

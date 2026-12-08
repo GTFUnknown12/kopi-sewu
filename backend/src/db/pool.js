@@ -22,3 +22,40 @@ export function setPool(p) {
 }
 
 export const query = (text, params) => getPool().query(text, params);
+
+/**
+ * Jalankan beberapa query dalam satu transaksi DB (semua berhasil atau semua dibatalkan).
+ * fn menerima fungsi q(text, params) yang memakai koneksi transaksi tersebut.
+ */
+export async function withTransaction(fn) {
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn((text, params) => client.query(text, params));
+    await client.query("COMMIT");
+    return result;
+  } catch (e) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      /* koneksi sudah putus: abaikan */
+    }
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+/** Ulangi seluruh operasi bila bentrok kunci unik (mis. dua staf mengambil nomor ID yang sama). */
+export async function retryOnConflict(fn, attempts = 5) {
+  let last;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (e?.code !== "23505") throw e;
+      last = e;
+    }
+  }
+  throw last;
+}
