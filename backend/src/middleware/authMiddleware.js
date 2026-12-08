@@ -13,15 +13,13 @@ const verifyToken = (req, res, next) => {
 
   try {
     const token = authHeader.split(" ")[1];
-    req.user = jwt.verify(token, env.jwtSecret); // berisi { user_id, role, assigned_cart_id }
+    req.user = jwt.verify(token, env.jwtSecret, { algorithms: ["HS256"] }); // berisi { user_id, role, assigned_cart_id }
     next();
   } catch (err) {
-    return res
-      .status(401)
-      .json({
-        error: "TOKEN_INVALID",
-        message: "Token tidak valid atau kedaluwarsa",
-      });
+    return res.status(401).json({
+      error: "TOKEN_INVALID",
+      message: "Token tidak valid atau kedaluwarsa",
+    });
   }
 };
 

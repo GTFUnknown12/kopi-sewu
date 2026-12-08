@@ -110,9 +110,9 @@ export default function AiPanel({ carts, dateRange }) {
                       <Pill tone="muted">Di luar konteks</Pill>
                     )}
                     {meta.intent && <Pill tone="muted">{meta.intent}</Pill>}
-                    {meta.data_sources_used?.length > 0 && (
+                    {meta.sources_used?.length > 0 && (
                       <span className="text-[11px] text-muted">
-                        Sumber: {meta.data_sources_used.join(", ")}
+                        Sumber: {meta.sources_used.join(", ")}
                       </span>
                     )}
                   </div>

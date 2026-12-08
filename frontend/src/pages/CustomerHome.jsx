@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CARTS_DATA } from "../lib/customerData";
+import { useLiveCarts } from "../lib/liveCarts";
 import { api } from "../lib/api";
 import CustomerLayout from "../layouts/CustomerLayout";
 import HeroSection from "../components/customer/HeroSection";
@@ -35,8 +35,9 @@ export default function CustomerHome() {
   const [selectedMenu, setSelectedMenu] = useState(null);
   const { menus, loading, error, retry } = useMenu();
 
-  const activeCartCount = CARTS_DATA.filter((c) => c.status === "aktif").length;
-  const totalCartCount = CARTS_DATA.length;
+  const live = useLiveCarts();
+  const activeCartCount = live.carts.filter((c) => c.status === "aktif").length;
+  const totalCartCount = live.carts.length;
 
   return (
     <CustomerLayout
@@ -49,7 +50,13 @@ export default function CustomerHome() {
         menus={menus}
       />
 
-      <CartMapTracker carts={CARTS_DATA} />
+      <CartMapTracker
+        carts={live.carts}
+        loading={live.loading}
+        error={live.error}
+        connected={live.connected}
+        onRetry={live.retry}
+      />
 
       <MenuCatalog
         menus={menus}
