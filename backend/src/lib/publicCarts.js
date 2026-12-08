@@ -29,7 +29,9 @@ export function buildPublicCarts(
   const closed = [];
   for (const r of rows) {
     if (!r.is_authorized) continue;
-    const open = !!r.is_active && !dayClosed;
+    const hasGps =
+      num(r.current_latitude) !== null && num(r.current_longitude) !== null;
+    const open = !!r.is_active && !dayClosed && hasGps;
     let lat,
       lng,
       source,
