@@ -26,3 +26,13 @@ export function useApi(path) {
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { ...state, reload };
 }
+
+/** Muat ulang berkala (hanya saat tab terlihat). Dipakai untuk data live seperti posisi gerobak. */
+export function useAutoReload(reload, ms = 20000) {
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") reload();
+    }, ms);
+    return () => clearInterval(id);
+  }, [reload, ms]);
+}

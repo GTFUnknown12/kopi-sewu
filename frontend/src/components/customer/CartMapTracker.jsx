@@ -3,15 +3,19 @@ import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import Icon from "../Icon.jsx";
 import SectionHead from "./SectionHead.jsx";
+import { agoLabel } from "../../lib/liveCarts.js";
 
 function MapFlyToController({ selectedCart }) {
   const map = useMap();
+  const id = selectedCart?.id;
 
+  // Terbang hanya saat pilihan berganti, BUKAN setiap posisi gerobak diperbarui live.
   useEffect(() => {
     if (selectedCart && selectedCart.coords) {
       map.flyTo(selectedCart.coords, 15, { duration: 1.1 });
     }
-  }, [selectedCart, map]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, map]);
 
   return null;
 }
@@ -56,11 +60,26 @@ function createCartIcon(cart, isSelected) {
   });
 }
 
-export default function CartMapTracker({ carts }) {
+export default function CartMapTracker({
+  carts,
+  loading = false,
+  error = "",
+  connected = false,
+  onRetry,
+}) {
   const [filterStatus, setFilterStatus] = useState("semua");
-  const [selectedCart, setSelectedCart] = useState(carts[0]);
+  const [selectedId, setSelectedId] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
-
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 10000);
+    return () => clearInterval(t);
+  }, []);
+  // Pilihan disimpan sebagai id; objeknya selalu diambil dari data live terbaru.
+  const firstActive = carts.find((c) => c.status === "aktif") ?? carts[0];
+  const selectedCart = carts.find((c) => c.id === selectedId) ?? firstActive;
+  const setSelectedCart = (cart) => setSelectedId(cart.id);
+  const activeCount = carts.filter((c) => c.status === "aktif").length;
   const filteredCarts = carts.filter((cart) => {
     if (filterStatus === "semua") return true;
     return cart.status === filterStatus;
@@ -114,6 +133,30 @@ export default function CartMapTracker({ carts }) {
         }
       />
 
+      {error && !carts.length && (
+        <p
+          role="alert"
+          className="mb-3 rounded-2xl bg-red-soft p-4 text-center text-sm font-medium text-red"
+        >
+          Gagal memuat lokasi gerobak: {error}{" "}
+          <button
+            type="button"
+            onClick={onRetry}
+            className="font-bold underline"
+          >
+            Coba lagi
+          </button>
+        </p>
+      )}
+      {!loading && !error && activeCount === 0 && (
+        <p
+          role="status"
+          className="mb-3 rounded-2xl bg-sand p-4 text-center text-sm font-semibold text-espresso"
+        >
+          Saat ini belum ada gerobak aktif beroperasi.
+        </p>
+      )}
+
       <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-12 lg:gap-5">
         <div className="rounded-3xl bg-white p-2.5 shadow-card lg:col-span-7 sm:p-3">
           <div className="relative h-[340px] w-full overflow-hidden rounded-[1.25rem] sm:h-[480px]">
@@ -151,7 +194,11 @@ export default function CartMapTracker({ carts }) {
                         {cart.landmark}
                       </p>
                       <div className="flex items-center justify-between border-t border-line pt-1.5 text-[11px] font-semibold text-espresso">
-                        <span>Barista: {cart.barista}</span>
+                        <span>
+                          {cart.status === "aktif" && cart.live
+                            ? `Live · ${agoLabel(cart.updatedAt, nowMs)}`
+                            : `Barista: ${cart.barista}`}
+                        </span>
                         <a
                           href={`https://www.google.com/maps/search/?api=1&query=${cart.coords[0]},${cart.coords[1]}`}
                           target="_blank"
@@ -178,8 +225,11 @@ export default function CartMapTracker({ carts }) {
                 tutup
               </span>
             </div>
-            <span className="hidden sm:inline">
-              Geser peta untuk menjelajah area Batam
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className={`size-2 rounded-full ${connected ? "animate-pulse bg-emerald" : "bg-amber"}`}
+              />
+              {connected ? "Terhubung real-time" : "Memperbarui berkala"}
             </span>
           </div>
         </div>

@@ -1,0 +1,246 @@
+// Uji alur harian staf: shift -> transaksi -> ubah/hapus -> penguncian (shift selesai / jam closing).
+// DB in-memory via pg-mem; "jam sekarang" dikendalikan lewat setClock.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { newDb } from "pg-mem";
+import bcrypt from "bcryptjs";
+
+process.env.JWT_SECRET = "test-secret-test-secret-test-secret-123";
+process.env.USE_MOCK_DATA = "true";
+process.env.NODE_ENV = "test";
+process.env.STAFF_CLOSING_TIME = "22:00";
+
+let server, base, rani, budi, admin, setClock;
+const at = (wib) => setClock(() => new Date(`${wib.replace(" ", "T")}+07:00`));
+
+before(async () => {
+  const { setPool } = await import("../src/db/pool.js");
+  ({ setClock } = await import("../src/lib/clock.js"));
+  const { createApp } = await import("../src/app.js");
+  const db = newDb();
+  db.public.none(`
+    CREATE TABLE locations (location_id varchar(10) PRIMARY KEY, location_name varchar(80) NOT NULL, area varchar(60) NOT NULL);
+    CREATE TABLE carts (cart_id varchar(10) PRIMARY KEY, cart_name varchar(50) NOT NULL, default_mode varchar(15) NOT NULL,
+      cup_capacity integer NOT NULL, is_active boolean NOT NULL DEFAULT false, current_location_id varchar(10), last_updated_at timestamptz);
+    CREATE TABLE users (user_id varchar(15) PRIMARY KEY, full_name varchar(80) NOT NULL, username varchar(40) UNIQUE NOT NULL,
+      password_hash text NOT NULL, role varchar(15) NOT NULL, assigned_cart_id varchar(10), is_account_active boolean NOT NULL DEFAULT true);
+    CREATE TABLE menu (menu_id varchar(10) PRIMARY KEY, category varchar(20) NOT NULL, menu_name varchar(60) NOT NULL, unit_type varchar(10) NOT NULL,
+      price integer NOT NULL, hpp_asumsi integer NOT NULL, image_gdrive_url text, is_available boolean NOT NULL DEFAULT true);
+    CREATE TABLE shifts (shift_id varchar(20) PRIMARY KEY, shift_date date NOT NULL, cart_id varchar(10) NOT NULL, staff_user_id varchar(15),
+      location_id varchar(10) NOT NULL, mode_operasi varchar(15) NOT NULL, start_time timestamp NOT NULL, end_time timestamp, weather varchar(15),
+      cup_dibawa integer NOT NULL, cup_sisa integer, setoran_tunai_fisik integer, mutasi_qris_aktual integer, status varchar(15) NOT NULL DEFAULT 'aktif');
+    CREATE TABLE transactions (transaction_id varchar(15) PRIMARY KEY, shift_id varchar(20) NOT NULL, staff_user_id varchar(15),
+      transaction_timestamp timestamp NOT NULL, cart_id varchar(10) NOT NULL, location_id varchar(10) NOT NULL, menu_id varchar(10) NOT NULL,
+      menu_name varchar(60) NOT NULL, category varchar(20) NOT NULL, unit_type varchar(10) NOT NULL, qty integer NOT NULL, unit_price integer NOT NULL,
+      total_price integer NOT NULL, hpp_asumsi_total integer NOT NULL, payment_method varchar(20) NOT NULL, order_type varchar(15) NOT NULL DEFAULT 'reguler');
+    CREATE TABLE transaction_audit_log (audit_id serial PRIMARY KEY, transaction_id varchar(15) NOT NULL, shift_id varchar(20), action varchar(10) NOT NULL,
+      actor_user_id varchar(15), before_data jsonb, after_data jsonb, created_at timestamptz NOT NULL DEFAULT now());
+    INSERT INTO locations VALUES ('LOC-01','Outlet','Tiban'), ('LOC-02','Tiban Centre','Tiban');
+    INSERT INTO carts (cart_id, cart_name, default_mode, cup_capacity) VALUES ('CRT-00','Outlet','tetap',120), ('CRT-01','Gerobak 01','mangkal',80);
+    INSERT INTO menu VALUES ('MNU-02','Kopi','Kopi Susu','cup',15000,6800,NULL,true), ('MNU-03','Kopi','Americano','cup',15000,6000,NULL,true);`);
+  const h = await bcrypt.hash("rahasia123", 4);
+  db.public.none(`INSERT INTO users VALUES
+    ('ADM1','Admin','admin1','${h}','admin',NULL,true),
+    ('STF-001','Rani','rani','${h}','staff','CRT-01',true),
+    ('STF-002','Budi','budi','${h}','staff','CRT-00',true)`);
+  const { Pool } = db.adapters.createPg();
+  setPool(new Pool());
+  server = createApp().listen(0);
+  base = `http://localhost:${server.address().port}/api/v1`;
+  const login = async (u) =>
+    (
+      await (
+        await fetch(`${base}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: u, password: "rahasia123" }),
+        })
+      ).json()
+    ).token;
+  [rani, budi, admin] = await Promise.all([
+    login("rani"),
+    login("budi"),
+    login("admin1"),
+  ]);
+});
+after(() => server?.close());
+
+const call = (method, p, token, body) =>
+  fetch(base + p, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: body && JSON.stringify(body),
+  }).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+const item = (qty = 2, menu_id = "MNU-02") => ({ menu_id, qty });
+const sale = (extra = {}) => ({
+  location_id: "LOC-02",
+  payment_method: "Tunai",
+  items: [item()],
+  ...extra,
+});
+
+test("akses: tanpa token 401, admin ditolak 403 di rute staf, menu bisa dibaca admin", async () => {
+  assert.equal((await fetch(`${base}/transactions`)).status, 401);
+  assert.equal((await call("GET", "/transactions", admin)).status, 403);
+  assert.equal((await call("GET", "/shifts/current", admin)).status, 403);
+  assert.equal((await call("GET", "/menu", admin)).status, 200);
+});
+
+test("tanpa shift aktif tidak bisa mencatat transaksi", async () => {
+  at("2026-12-06 08:00:00");
+  const r = await call("POST", "/transactions", rani, sale());
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, "NO_ACTIVE_SHIFT");
+});
+
+test("alur penuh: mulai shift, catat, ubah, hapus (audit), lalu selesai shift mengunci", async () => {
+  at("2026-12-06 08:00:00");
+  const s = await call("POST", "/shifts/start", rani, {
+    location_id: "LOC-02",
+    cup_dibawa: 50,
+  });
+  assert.equal(s.status, 201);
+  assert.equal(s.body.shift.shift_id, "SHF-20261206-0001");
+  assert.equal(
+    (
+      await call("POST", "/shifts/start", rani, {
+        location_id: "LOC-02",
+        cup_dibawa: 50,
+      })
+    ).body.error,
+    "SHIFT_ALREADY_ACTIVE",
+  );
+
+  at("2026-12-06 09:00:00");
+  assert.equal(
+    (
+      await call(
+        "POST",
+        "/transactions",
+        rani,
+        sale({ payment_method: undefined }),
+      )
+    ).status,
+    400,
+  );
+  const c = await call(
+    "POST",
+    "/transactions",
+    rani,
+    sale({ items: [item(2), item(1, "MNU-03")] }),
+  );
+  assert.equal(c.status, 201);
+  assert.deepEqual(c.body.transaction_ids, ["TRX-000001", "TRX-000002"]);
+  assert.equal(c.body.total_price, 45000);
+
+  let day = (await call("GET", "/transactions", rani)).body;
+  assert.equal(day.rows.length, 2);
+  assert.ok(day.rows.every((r) => r.editable));
+  assert.equal((await call("GET", "/transactions", budi)).body.rows.length, 0);
+
+  const p = await call("PATCH", "/transactions/TRX-000001", rani, { qty: 3 });
+  assert.equal(p.status, 200);
+  assert.equal(p.body.row.total_price, 45000);
+  assert.equal(
+    (await call("PATCH", "/transactions/TRX-000001", budi, { qty: 1 })).status,
+    404,
+  );
+
+  const d = await call("DELETE", "/transactions/TRX-000002", rani);
+  assert.equal(d.status, 200);
+
+  const en = await call("POST", "/shifts/end", rani, {
+    cup_sisa: 47,
+    setoran_tunai_fisik: 45000,
+    mutasi_qris_aktual: 0,
+  });
+  assert.equal(en.status, 200);
+  assert.equal(en.body.reconciliation.status, "cocok");
+
+  const locked = await call("PATCH", "/transactions/TRX-000001", rani, {
+    qty: 1,
+  });
+  assert.equal(locked.status, 403);
+  assert.equal(locked.body.error, "TX_LOCKED");
+  assert.equal(
+    (await call("DELETE", "/transactions/TRX-000001", rani)).body.error,
+    "TX_LOCKED",
+  );
+  day = (await call("GET", "/transactions", rani)).body;
+  assert.equal(day.rows[0].lock_reason, "SHIFT_ENDED");
+});
+
+test("jam closing: tepat 22:00 semua perubahan ditolak walau shift belum ditutup", async () => {
+  at("2026-12-06 13:00:00");
+  assert.equal(
+    (
+      await call("POST", "/shifts/start", rani, {
+        location_id: "LOC-02",
+        cup_dibawa: 30,
+      })
+    ).status,
+    201,
+  );
+  const c = await call("POST", "/transactions", rani, sale());
+  const id = c.body.transaction_id;
+  at("2026-12-06 21:59:00");
+  assert.equal(
+    (await call("PATCH", `/transactions/${id}`, rani, { qty: 4 })).status,
+    200,
+  );
+  at("2026-12-06 22:00:00");
+  const r = await call("PATCH", `/transactions/${id}`, rani, { qty: 5 });
+  assert.equal(r.status, 403);
+  assert.match(r.body.message, /jam closing/);
+  assert.equal(
+    (await call("POST", "/transactions", rani, sale())).body.error,
+    "DAY_CLOSED",
+  );
+  // menutup shift setelah closing tetap diizinkan
+  assert.equal(
+    (await call("POST", "/shifts/end", rani, { cup_sisa: 10 })).status,
+    200,
+  );
+});
+
+test("hari berikutnya: transaksi kemarin hanya-baca; shift yang lupa ditutup otomatis selesai", async () => {
+  at("2026-12-06 14:00:00");
+  // sudah ada shift selesai; mulai shift baru lalu 'lupa' menutup
+  // (closing 22:00 sudah lewat untuk skenario sebelumnya, jadi pakai gerobak lain)
+  assert.equal(
+    (
+      await call("POST", "/shifts/start", budi, {
+        location_id: "LOC-01",
+        cup_dibawa: 40,
+      })
+    ).status,
+    201,
+  );
+  const c = await call(
+    "POST",
+    "/transactions",
+    budi,
+    sale({ location_id: "LOC-01" }),
+  );
+  at("2026-12-07 08:00:00");
+  const cur = await call("GET", "/shifts/current", budi);
+  assert.equal(cur.body.shift, null);
+  const r = await call(
+    "PATCH",
+    `/transactions/${c.body.transaction_id}`,
+    budi,
+    { qty: 1 },
+  );
+  assert.equal(r.status, 403);
+  const old = (await call("GET", "/transactions?date=2026-12-06", budi)).body;
+  assert.equal(old.rows[0].lock_reason, "PAST_DAY");
+  assert.equal(old.shifts[0].cup_sisa, null); // ditutup otomatis, BUKAN diisi 0
+  assert.equal(
+    (await call("GET", "/transactions?date=bukan-tanggal", budi)).status,
+    400,
+  );
+});

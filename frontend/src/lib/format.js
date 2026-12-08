@@ -33,3 +33,21 @@ export const tgl = (iso, tahun = true) =>
 export const bulan = (m) => BLN[Number(m.slice(5, 7)) - 1];
 /** perubahan persen vs periode sebelumnya, null bila tak ada pembanding */
 export const delta = (cur, prev) => (prev ? ((cur - prev) / prev) * 100 : null);
+
+const BLN_PANJANG = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
+/** "2026-10" -> "Oktober 2026" */
+export const bulanPanjang = (ym) =>
+  ym ? `${BLN_PANJANG[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : "—";

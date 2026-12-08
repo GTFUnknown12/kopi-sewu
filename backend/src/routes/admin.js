@@ -9,6 +9,7 @@ import {
   TODAY_WIB,
 } from "../lib/filters.js";
 import { driveImageUrl } from "./menu.js";
+import { publish } from "../lib/cartHub.js";
 
 // Operasional admin (semua khusus role admin; middleware dipasang di routes/index.js).
 //   GET   /admin/fleet?date=YYYY-MM-DD          status armada + performa hari itu (default: hari ini WIB)
@@ -16,7 +17,10 @@ import { driveImageUrl } from "./menu.js";
 //   GET   /admin/transactions                   log transaksi (filter + paginasi)
 //   GET   /admin/transactions/recent            transaksi terbaru
 //   GET   /admin/transactions/export            CSV sesuai filter
+//   GET   /admin/transactions/audit             riwayat ubah/hapus transaksi oleh staf
+//   GET   /admin/transactions/compare           perbandingan cepat bulan terpilih vs bulan sebelumnya
 //   GET   /admin/menu                           katalog + performa penjualan
+//   POST  /admin/menu                           tambah menu baru (menu_id dibuat otomatis)
 //   PATCH /admin/menu/:menu_id                  ubah harga / HPP / ketersediaan
 const router = Router();
 
@@ -179,9 +183,14 @@ router.patch("/carts/:cart_id/authorization", async (req, res, next) => {
       }),
       req.body,
     );
-    // Izin dicabut -> otomatis tidak aktif di peta publik. Mengaktifkan kembali izin TIDAK menyalakan gerobak (staf yang menyalakan).
+    // Izin dicabut -> gerobak langsung tidak aktif & koordinat live staf dihapus (privasi).
+    // Izin dinyalakan lagi -> is_active kembali mengikuti shift yang MASIH berjalan: tanpa ini, shift
+    // 'aktif' tetap ada tetapi gerobak hilang dari peta dan staf tidak bisa memulai shift baru.
     const { rows } = await query(
-      `UPDATE carts SET is_authorized = $2, is_active = CASE WHEN $2 THEN is_active ELSE FALSE END
+      `UPDATE carts SET is_authorized = $2,
+              is_active = CASE WHEN $2 THEN EXISTS (SELECT 1 FROM shifts s WHERE s.cart_id = carts.cart_id AND s.status = 'aktif') ELSE FALSE END,
+              current_latitude = CASE WHEN $2 THEN current_latitude ELSE NULL END,
+              current_longitude = CASE WHEN $2 THEN current_longitude ELSE NULL END
         WHERE cart_id = $1 RETURNING cart_id, is_authorized, is_active`,
       [req.params.cart_id, allowed],
     );
@@ -189,6 +198,7 @@ router.patch("/carts/:cart_id/authorization", async (req, res, next) => {
       return res
         .status(404)
         .json({ error: "NOT_FOUND", message: "Gerobak tidak ditemukan" });
+    publish(); // peta customer ikut berubah seketika (SSE)
     res.json({ cart: rows[0] });
   } catch (e) {
     next(e);
@@ -296,6 +306,133 @@ router.get("/transactions/recent", async (req, res, next) => {
   }
 });
 
+/* Perbandingan cepat bulan ini vs bulan lalu. "Bulan ini" = bulan terbaru yang punya data
+   (data simulasi berhenti di Okt 2026), bisa diganti lewat ?month=YYYY-MM. */
+const monthParam = z.object({
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format bulan harus YYYY-MM")
+    .optional(),
+});
+const shiftMonth = (ym, n) => {
+  const d = new Date(
+    Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1),
+  );
+  return d.toISOString().slice(0, 7);
+};
+const daysInMonth = (ym) =>
+  new Date(
+    Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0),
+  ).getUTCDate();
+
+async function monthStats(ym) {
+  const { rows } = await query(
+    `SELECT COUNT(*)::int AS transactions, COALESCE(SUM(total_price),0)::float8 AS revenue_idr,
+            COALESCE(SUM(total_price - hpp_asumsi_total),0)::float8 AS profit_idr,
+            COALESCE(SUM(qty),0)::int AS qty,
+            COUNT(DISTINCT transaction_timestamp::date)::int AS active_days,
+            to_char(MAX(transaction_timestamp),'YYYY-MM-DD') AS last_date
+       FROM transactions
+      WHERE transaction_timestamp >= $1::date AND transaction_timestamp < $2::date`,
+    [`${ym}-01`, `${shiftMonth(ym, 1)}-01`],
+  );
+  const r = rows[0];
+  return {
+    month: ym,
+    days_in_month: daysInMonth(ym),
+    transactions: r.transactions,
+    revenue_idr: r.revenue_idr,
+    profit_idr: r.profit_idr,
+    qty: r.qty,
+    active_days: r.active_days,
+    last_date: r.last_date,
+    avg_per_tx_idr: r.transactions ? r.revenue_idr / r.transactions : 0,
+    avg_revenue_per_day_idr: r.active_days ? r.revenue_idr / r.active_days : 0,
+    has_data: r.transactions > 0,
+  };
+}
+
+router.get("/transactions/compare", async (req, res, next) => {
+  try {
+    const { month } = parse(monthParam, req.query);
+    const list = await query(
+      `SELECT DISTINCT to_char(transaction_timestamp,'YYYY-MM') AS m FROM transactions ORDER BY m DESC`,
+    );
+    const months = list.rows.map((r) => r.m);
+    const current = month ?? months[0];
+    if (!current)
+      return res.json({ months, month: null, current: null, previous: null });
+    // Pembanding = bulan kalender sebelumnya; bila bulan itu kosong (mis. data simulasi berhenti Okt,
+    // lalu kasir mulai mencatat Des), pakai bulan terdekat sebelumnya yang punya data.
+    const adjacent = shiftMonth(current, -1);
+    const prevMonth = months.includes(adjacent)
+      ? adjacent
+      : (months.find((m) => m < current) ?? adjacent);
+    const [cur, prev] = await Promise.all([
+      monthStats(current),
+      monthStats(prevMonth),
+    ]);
+    res.json({
+      months,
+      month: current,
+      current: cur,
+      previous: prev,
+      prev_is_adjacent: prevMonth === adjacent,
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* Riwayat ubah/hapus transaksi oleh staf (tabel transaction_audit_log dari migrasi 001).
+   Bila migrasi belum dijalankan, endpoint tetap menjawab dengan available:false. */
+async function auditReady() {
+  try {
+    const { rows } = await query(
+      `SELECT to_regclass('transaction_audit_log') IS NOT NULL AS ok`,
+    );
+    return Boolean(rows[0]?.ok);
+  } catch {
+    return false;
+  }
+}
+
+router.get("/transactions/audit", async (req, res, next) => {
+  try {
+    const { limit } = parse(
+      z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) }),
+      req.query,
+    );
+    if (!(await auditReady())) return res.json({ available: false, rows: [] });
+    const { rows } = await query(
+      `SELECT a.audit_id, a.transaction_id, a.shift_id, a.action, a.before_data, a.after_data,
+              to_char(a.created_at AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD"T"HH24:MI:SS') AS at,
+              u.full_name AS actor_name, s.cart_id
+         FROM transaction_audit_log a
+         LEFT JOIN users u ON u.user_id = a.actor_user_id
+         LEFT JOIN shifts s ON s.shift_id = a.shift_id
+        ORDER BY a.created_at DESC, a.audit_id DESC
+        LIMIT $1`,
+      [limit],
+    );
+    res.json({
+      available: true,
+      rows: rows.map((r) => ({
+        audit_id: r.audit_id,
+        transaction_id: r.transaction_id,
+        action: r.action,
+        at: r.at,
+        actor_name: r.actor_name,
+        cart_id: r.cart_id,
+        before: r.before_data,
+        after: r.after_data,
+      })),
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
 router.get("/transactions", async (req, res, next) => {
   try {
     const { page, limit, sort } = parse(txPaging, req.query);
@@ -313,10 +450,21 @@ router.get("/transactions", async (req, res, next) => {
       ),
     ]);
     const a = agg.rows[0];
+    // Tandai baris yang pernah diubah staf (hanya bila tabel audit sudah ada)
+    const edited = new Set();
+    if (list.rows.length && (await auditReady())) {
+      const hit = await query(
+        `SELECT DISTINCT transaction_id FROM transaction_audit_log
+          WHERE action = 'update' AND transaction_id = ANY($1::text[])`,
+        [list.rows.map((r) => r.transaction_id)],
+      );
+      for (const h of hit.rows) edited.add(h.transaction_id);
+    }
     res.json({
       rows: list.rows.map((r) => ({
         ...r,
         staff: r.staff_name ?? r.staff_alias,
+        edited: edited.has(r.transaction_id),
       })),
       summary: {
         total: a.total,
@@ -429,6 +577,101 @@ router.get("/menu", async (req, res, next) => {
           : 0,
       })),
     });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const menuCreate = z.object({
+  menu_name: z
+    .string({ message: "Nama menu wajib diisi" })
+    .trim()
+    .min(2, "Nama menu minimal 2 huruf")
+    .max(60, "Nama menu maksimal 60 karakter"),
+  category: z.enum(["Kopi", "Non Kopi", "Botolan"], {
+    message: "Pilih kategori menu",
+  }),
+  price: z
+    .number({ message: "Harga harus angka" })
+    .int("Harga harus bilangan bulat")
+    .min(1000, "Harga minimal Rp 1.000")
+    .max(1_000_000, "Harga maksimal Rp 1.000.000"),
+  hpp_asumsi: z
+    .number({ message: "Modal (HPP) harus angka" })
+    .int("Modal (HPP) harus bilangan bulat")
+    .min(0, "Modal (HPP) tidak boleh negatif")
+    .max(1_000_000),
+  image_url: z
+    .string()
+    .trim()
+    .max(500, "Tautan foto terlalu panjang")
+    .refine(
+      (v) => v === "" || /^https:\/\//.test(v),
+      "Tautan foto harus diawali https://",
+    )
+    .optional(),
+});
+
+router.post("/menu", async (req, res, next) => {
+  try {
+    const m = parse(menuCreate, req.body);
+    if (m.hpp_asumsi > m.price)
+      throw badRequest("Modal (HPP) tidak boleh lebih besar dari harga jual");
+    const dup = await query(
+      "SELECT 1 FROM menu WHERE LOWER(menu_name) = LOWER($1)",
+      [m.menu_name],
+    );
+    if (dup.rows[0])
+      return res.status(409).json({
+        error: "DUPLICATE",
+        message: `Menu bernama "${m.menu_name}" sudah ada`,
+      });
+    // Botolan dijual per botol, sisanya per cup
+    const unit = m.category === "Botolan" ? "botol" : "cup";
+    // menu_id berikutnya: MNU-<angka terbesar + 1>; ulangi bila bentrok dengan input bersamaan
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const ids = await query("SELECT menu_id FROM menu");
+      const next =
+        ids.rows.reduce(
+          (a, r) =>
+            Math.max(
+              a,
+              parseInt(String(r.menu_id).replace(/\D/g, ""), 10) || 0,
+            ),
+          0,
+        ) + 1;
+      const menuId = `MNU-${String(next).padStart(2, "0")}`;
+      try {
+        const { rows } = await query(
+          `INSERT INTO menu (menu_id, category, menu_name, unit_type, price, hpp_asumsi, image_gdrive_url, is_available)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE)
+        RETURNING menu_id, menu_name, category, unit_type, price, hpp_asumsi, estimated_margin, is_available, image_gdrive_url`,
+          [
+            menuId,
+            m.category,
+            m.menu_name,
+            unit,
+            m.price,
+            m.hpp_asumsi,
+            m.image_url || null,
+          ],
+        );
+        const { image_gdrive_url, ...row } = rows[0];
+        return res
+          .status(201)
+          .json({
+            menu: { ...row, image_url: driveImageUrl(image_gdrive_url) },
+          });
+      } catch (e) {
+        if (e.code !== "23505") throw e;
+        if (String(e.constraint ?? e.detail ?? "").includes("menu_name"))
+          return res.status(409).json({
+            error: "DUPLICATE",
+            message: `Menu bernama "${m.menu_name}" sudah ada`,
+          });
+      }
+    }
+    throw new Error("Gagal membuat ID menu, coba lagi");
   } catch (e) {
     next(e);
   }

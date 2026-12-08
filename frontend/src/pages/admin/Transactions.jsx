@@ -3,6 +3,9 @@ import Card from "../../components/Card.jsx";
 import Kpi from "../../components/Kpi.jsx";
 import Icon from "../../components/Icon.jsx";
 import { EmptyState } from "../../components/admin/bits.jsx";
+import MonthCompare from "../../components/admin/MonthCompare.jsx";
+import AuditLog from "../../components/admin/AuditLog.jsx";
+import { HowToRead, Term } from "../../components/admin/Hint.jsx";
 import { LoadState, PageHeader, Pill, btnGhost } from "../../components/ui.jsx";
 import { api, getToken } from "../../lib/api.js";
 import { useApi } from "../../lib/useApi.js";
@@ -85,8 +88,31 @@ export default function Transactions() {
         eyebrow="OPERASIONAL / TRANSAKSI"
         title="Setiap cup, tercatat."
         subtitle="Log transaksi POS langsung dari database, lengkap dengan filter dan ekspor CSV"
-        right={<Pill tone="warn">Data Simulasi Capstone (Agt–Okt 2026)</Pill>}
+        right={
+          <Pill tone="warn">Data simulasi Agt–Okt 2026 + transaksi kasir</Pill>
+        }
       />
+      <HowToRead id="transaksi">
+        <p>
+          Bagian atas membandingkan <b>bulan ini dengan bulan lalu</b>: panah
+          hijau ▲ berarti naik, merah ▼ berarti turun.
+        </p>
+        <p>
+          Bagian bawah adalah <b>daftar setiap penjualan</b>. Pakai kolom
+          pencarian dan pilihan di atas daftar untuk menyaring (misalnya per
+          gerobak atau per cara bayar). Penyaring ini hanya memengaruhi daftar,
+          bukan kotak perbandingan.
+        </p>
+        <p>
+          <b>Omzet</b> = total uang yang masuk dari penjualan. <b>Ekspor CSV</b>{" "}
+          = unduh daftar ke file yang bisa dibuka di Excel.
+        </p>
+        <p>
+          Label <b>Diubah</b> berarti kasir pernah mengoreksi transaksi itu. Di
+          bagian paling bawah ada riwayat siapa mengubah atau menghapus apa.
+        </p>
+      </HowToRead>
+      <MonthCompare />
 
       <div
         className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-white p-3 shadow-card sm:grid-cols-4 lg:grid-cols-7"
@@ -206,24 +232,32 @@ export default function Transactions() {
             <Kpi
               accent
               icon="wallet"
-              label="Omzet"
+              label={
+                <Term hint="Total uang yang masuk dari penjualan, sebelum dikurangi modal bahan.">
+                  Pemasukan (omzet)
+                </Term>
+              }
               value={rupiah(d.summary.revenue_idr)}
-              hint="Jumlah total_price"
+              hint="Jumlah uang dari transaksi yang tampil"
             />
             <Kpi
               icon="trendingUp"
-              label="Laba kotor (est.)"
+              label={
+                <Term hint="Pemasukan dikurangi modal bahan (HPP). Belum termasuk sewa, gaji, dan biaya lain.">
+                  Untung kotor (perkiraan)
+                </Term>
+              }
               value={rupiah(d.summary.profit_idr)}
               hint={
                 d.summary.revenue_idr
-                  ? `Margin ${((d.summary.profit_idr / d.summary.revenue_idr) * 100).toFixed(1).replace(".", ",")}%`
+                  ? `Untung ${((d.summary.profit_idr / d.summary.revenue_idr) * 100).toFixed(1).replace(".", ",")}%`
                   : ""
               }
               hintClass="text-muted"
             />
             <Kpi
               icon="coffee"
-              label="Rata-rata / transaksi"
+              label="Rata-rata belanja per transaksi"
               value={rupiah(
                 d.summary.total ? d.summary.revenue_idr / d.summary.total : 0,
               )}
@@ -271,7 +305,7 @@ export default function Transactions() {
                         "GEROBAK / STAF",
                         "MENU",
                         "QTY",
-                        "BAYAR",
+                        "PEMBAYARAN",
                         "TOTAL",
                       ].map((h) => (
                         <th
@@ -302,6 +336,11 @@ export default function Transactions() {
                         </td>
                         <td className="px-3 py-2.5">
                           {r.menu_name}{" "}
+                          {r.edited && (
+                            <Pill tone="warn" className="ml-1">
+                              Diubah
+                            </Pill>
+                          )}
                           {r.order_type === "bulk_order" && (
                             <Pill tone="warn" className="ml-1">
                               Bulk
@@ -327,6 +366,7 @@ export default function Transactions() {
             )}
             <Pager p={d.pagination} onPage={setPage} />
           </Card>
+          <AuditLog />
         </>
       )}
     </div>

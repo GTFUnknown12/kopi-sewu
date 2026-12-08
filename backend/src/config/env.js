@@ -15,6 +15,8 @@ export const env = {
   useMockData: bool(process.env.USE_MOCK_DATA, true),
   jwtSecret: process.env.JWT_SECRET ?? "",
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "8h",
+  // Jam closing (WIB, "HH:MM"). Lewat jam ini staf tidak bisa mengubah/menambah transaksi hari itu.
+  staffClosingTime: process.env.STAFF_CLOSING_TIME ?? "22:00",
   aiServiceUrl: process.env.AI_SERVICE_URL ?? "http://localhost:8000",
   aiTimeoutMs: Number(process.env.AI_SERVICE_TIMEOUT_MS ?? 15000),
 };

@@ -4,6 +4,9 @@ import Kpi from "../../components/Kpi.jsx";
 import FilterBar from "../../components/FilterBar.jsx";
 import Switch from "../../components/Switch.jsx";
 import { EmptyState } from "../../components/admin/bits.jsx";
+import AddMenuForm from "../../components/admin/AddMenuForm.jsx";
+import { HowToRead, Term } from "../../components/admin/Hint.jsx";
+import Icon from "../../components/Icon.jsx";
 import {
   LoadState,
   PageHeader,
@@ -26,7 +29,7 @@ const CATS = [
   ["Botolan", "Botolan"],
 ];
 
-function Row({ m, onSaved }) {
+function Row({ m, onSaved, fresh }) {
   const [price, setPrice] = useState(String(m.price));
   const [hpp, setHpp] = useState(String(m.hpp_asumsi));
   const [busy, setBusy] = useState(false);
@@ -54,7 +57,7 @@ function Row({ m, onSaved }) {
   };
   return (
     <tr
-      className={`border-t border-line align-top ${m.is_available ? "" : "bg-cream/70"}`}
+      className={`border-t border-line align-top ${fresh ? "bg-emerald-soft/60" : m.is_available ? "" : "bg-cream/70"}`}
     >
       <td className="px-3 py-3">
         <div className="flex items-center gap-3">
@@ -70,7 +73,14 @@ function Row({ m, onSaved }) {
             <span className="size-11 rounded-xl bg-sand" />
           )}
           <div className="min-w-0">
-            <p className="font-semibold text-espresso">{m.menu_name}</p>
+            <p className="font-semibold text-espresso">
+              {m.menu_name}
+              {fresh && (
+                <span className="ml-2 rounded-full bg-emerald px-2 py-0.5 align-middle text-[10px] font-bold text-white">
+                  BARU
+                </span>
+              )}
+            </p>
             <p className="text-[11px] text-muted">
               {m.menu_id} · {m.category} · {m.unit_type}
             </p>
@@ -94,7 +104,7 @@ function Row({ m, onSaved }) {
           value={hpp}
           onChange={(e) => setHpp(e.target.value.replace(/\D/g, ""))}
         />
-        <p className="mt-1 text-[11px] text-muted">Margin {persen(margin)}%</p>
+        <p className="mt-1 text-[11px] text-muted">Untung {persen(margin)}%</p>
       </td>
       <td className="px-3 py-3 text-right tabular-nums">
         {num(m.qty_sold)}
@@ -141,6 +151,8 @@ export default function MenuAdmin() {
   const f = useFilters();
   const res = useApi(f.ready ? `${EP.adminMenu}?${f.qs()}` : null);
   const [cat, setCat] = useState("semua");
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(null);
   if (res.error) return <LoadState error={res.error} />;
   if (!res.data) return <LoadState />;
   const all = res.data.menu;
@@ -154,10 +166,61 @@ export default function MenuAdmin() {
     <div className="mx-auto max-w-[1100px]">
       <PageHeader
         eyebrow="OPERASIONAL / MENU"
-        title="Atur menu, jaga margin."
-        subtitle="Harga, HPP, dan ketersediaan tersimpan ke database dan langsung dipakai portal staf serta halaman pelanggan"
-        right={<Pill tone="warn">HPP = asumsi tim DS</Pill>}
+        title="Atur menu, jaga untung."
+        subtitle="Ubah harga, tandai menu habis, atau tambah menu baru. Semua perubahan langsung terlihat di kasir staf dan halaman pelanggan."
+        right={
+          <div className="flex flex-wrap items-center gap-2">
+            <Pill tone="warn">Modal (HPP) = perkiraan tim data</Pill>
+            {!adding && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAdded(null);
+                  setAdding(true);
+                }}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-gradient-amber px-4 py-2 text-sm font-bold text-white shadow-cta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+              >
+                <Icon name="plus" size={16} /> Tambah menu
+              </button>
+            )}
+          </div>
+        }
       />
+      <HowToRead id="menu">
+        <p>
+          <b>Harga jual</b> = harga yang dibayar pelanggan. <b>Modal (HPP)</b> =
+          perkiraan biaya bahan dan gelas untuk satu porsi. <b>Untung</b> =
+          harga jual dikurangi modal.
+        </p>
+        <p>
+          Ubah angka lalu tekan <b>Simpan</b>. Saklar <b>Tersedia/Habis</b>{" "}
+          langsung berlaku tanpa perlu Simpan. Transaksi lama tidak ikut
+          berubah.
+        </p>
+        <p>
+          Punya menu baru? Tekan tombol <b>Tambah menu</b> di kanan atas.
+        </p>
+      </HowToRead>
+      {adding && (
+        <AddMenuForm
+          onCancel={() => setAdding(false)}
+          onAdded={(m) => {
+            setAdding(false);
+            setAdded(m);
+            setCat("semua");
+            res.reload();
+          }}
+        />
+      )}
+      {added && (
+        <p
+          role="status"
+          className="mt-4 flex items-center gap-2 rounded-2xl bg-emerald-soft p-3 text-sm font-semibold text-emerald"
+        >
+          <Icon name="checkCircle" size={18} />
+          Menu “{added.menu_name}” berhasil ditambahkan dan sudah bisa dijual.
+        </p>
+      )}
       <FilterBar noCart />
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <Kpi
@@ -173,23 +236,27 @@ export default function MenuAdmin() {
         />
         <Kpi
           icon="trendingUp"
-          label="Margin rata-rata"
+          label={
+            <Term hint="Dari setiap Rp 100 harga jual, sekian rupiah menjadi untung setelah dikurangi modal bahan. Dihitung rata-rata semua menu.">
+              Untung rata-rata
+            </Term>
+          }
           value={`${persen(avgMargin.toFixed(1))}%`}
-          hint="Rata-rata harga − HPP per menu"
+          hint="Harga jual dikurangi modal, rata-rata semua menu"
           hintClass="text-muted"
         />
         <Kpi
           accent
           icon="wallet"
-          label="Penyumbang laba terbesar"
+          label="Menu paling menguntungkan"
           value={best?.menu_name ?? "—"}
-          hint={best ? `Laba ${rupiah(best.profit_idr)} pada periode` : ""}
+          hint={best ? `Untung ${rupiah(best.profit_idr)} pada periode` : ""}
         />
       </div>
       <Card
         className="mt-4"
         title="Katalog menu"
-        subtitle="Ubah harga atau HPP lalu klik Simpan. Transaksi lama tidak berubah (harga tercatat saat transaksi)."
+        subtitle="Ubah harga atau modal lalu tekan Simpan. Transaksi lama tidak berubah."
         action={
           <SegTabs
             value={cat}
@@ -208,11 +275,11 @@ export default function MenuAdmin() {
                 <tr className="bg-cream text-[11px] tracking-wider text-muted">
                   <th className="px-3 py-2 text-left font-semibold">MENU</th>
                   {[
-                    "HARGA (Rp)",
-                    "HPP (Rp)",
+                    "HARGA JUAL (Rp)",
+                    "MODAL / HPP (Rp)",
                     "TERJUAL",
-                    "KONTRIBUSI",
-                    "KETERSEDIAAN",
+                    "SUMBANGAN PEMASUKAN",
+                    "TERSEDIA?",
                     "",
                   ].map((h) => (
                     <th key={h} className="px-3 py-2 text-right font-semibold">
@@ -226,6 +293,7 @@ export default function MenuAdmin() {
                   <Row
                     key={`${m.menu_id}-${m.price}-${m.hpp_asumsi}`}
                     m={m}
+                    fresh={added?.menu_id === m.menu_id}
                     onSaved={res.reload}
                   />
                 ))}

@@ -16,7 +16,7 @@ export function Banner({ kind, children }) {
 }
 
 /** Bottom-sheet di HP, dialog di tengah di layar lebar. */
-function Sheet({ onClose, label, children }) {
+export function Sheet({ onClose, label, children }) {
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);

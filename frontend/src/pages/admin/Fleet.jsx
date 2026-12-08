@@ -5,7 +5,7 @@ import StaffAccounts from "../../components/StaffAccounts.jsx";
 import CartAuthToggle from "../../components/admin/CartAuthToggle.jsx";
 import { EmptyState } from "../../components/admin/bits.jsx";
 import { LoadState, PageHeader, Pill, SegTabs } from "../../components/ui.jsx";
-import { useApi } from "../../lib/useApi.js";
+import { useApi, useAutoReload } from "../../lib/useApi.js";
 import { EP } from "../../lib/endpoints.js";
 import { cartLabel, num, rupiah, tgl } from "../../lib/format.js";
 
@@ -125,6 +125,7 @@ function CartCard({ c, dayLabel, onChanged }) {
 export default function Fleet() {
   const [date, setDate] = useState("");
   const fleet = useApi(`${EP.fleet}${date ? `?date=${date}` : ""}`);
+  useAutoReload(fleet.reload, 20000);
   const [filter, setFilter] = useState("semua");
   const d = fleet.data;
 

@@ -19,6 +19,7 @@ import Kpi from "../../components/Kpi.jsx";
 import Icon from "../../components/Icon.jsx";
 import FilterBar from "../../components/FilterBar.jsx";
 import AdminMap from "../../components/admin/AdminMap.jsx";
+import { HowToRead, Term } from "../../components/admin/Hint.jsx";
 import CartAuthToggle from "../../components/admin/CartAuthToggle.jsx";
 import {
   AMBER,
@@ -40,7 +41,7 @@ import {
   Pill,
   btnGhost,
 } from "../../components/ui.jsx";
-import { useApi } from "../../lib/useApi.js";
+import { useApi, useAutoReload } from "../../lib/useApi.js";
 import { useFilters } from "../../lib/filters.jsx";
 import { EP } from "../../lib/endpoints.js";
 import { downloadCsv } from "../../lib/csv.js";
@@ -116,6 +117,7 @@ export default function Dashboard() {
     q && `${EP.reconciliation}?${f.qs({ status: "selisih_tinggi", limit: 5 })}`,
   );
   const fleet = useApi(EP.fleet);
+  useAutoReload(fleet.reload, 20000); // posisi GPS staf berubah terus
   const tx = useApi(EP.recentTx(8));
 
   const hourly = useMemo(() => {
@@ -199,13 +201,34 @@ export default function Dashboard() {
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0">
         {header}
+        <HowToRead id="ringkasan">
+          <p>
+            Halaman ini merangkum penjualan <b>untuk periode yang dipilih</b> di
+            bawah (misalnya 7 hari terakhir). Ganti periode untuk melihat
+            rentang waktu lain.
+          </p>
+          <p>
+            Kotak di paling atas: <b>pemasukan</b> (uang masuk),{" "}
+            <b>untung kotor</b> (pemasukan setelah dikurangi modal bahan),
+            jumlah <b>transaksi</b>, dan <b>cup terjual</b>. Ketuk ikon (i)
+            untuk arti tiap istilah.
+          </p>
+          <p>
+            <b>Perlu perhatian</b> menandai sesi jualan yang catatannya tidak
+            cocok. Sebaiknya ditanyakan ke staf yang bertugas.
+          </p>
+        </HowToRead>
         <FilterBar />
 
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
           <Kpi
             accent
             icon="wallet"
-            label="Omzet"
+            label={
+              <Term hint="Total uang yang masuk dari penjualan, sebelum dikurangi modal bahan.">
+                Pemasukan (omzet)
+              </Term>
+            }
             value={rupiah(kpi.total_revenue_idr)}
             hint={
               <Delta
@@ -215,12 +238,16 @@ export default function Dashboard() {
             hintClass="text-muted"
           >
             <p className="mt-1 text-[11px] text-espresso-muted">
-              Margin kotor {persen(kpi.gross_margin_pct)}%
+              Untung kotor {persen(kpi.gross_margin_pct)}% dari pemasukan
             </p>
           </Kpi>
           <Kpi
             icon="trendingUp"
-            label="Laba kotor (estimasi)"
+            label={
+              <Term hint="Pemasukan dikurangi modal bahan (HPP). Belum termasuk sewa, gaji, dan biaya lain.">
+                Untung kotor (perkiraan)
+              </Term>
+            }
             value={rupiah(kpi.estimated_gross_profit_idr)}
             hint={
               <Delta
@@ -235,7 +262,11 @@ export default function Dashboard() {
           />
           <Kpi
             icon="receipt"
-            label="Transaksi"
+            label={
+              <Term hint="Berapa kali pelanggan membayar. Satu struk dihitung satu transaksi.">
+                Transaksi
+              </Term>
+            }
             value={num(kpi.total_transactions)}
             hint={`Rata-rata ${rupiah(kpi.avg_order_value_idr)} / transaksi`}
             hintClass="text-muted"
@@ -249,7 +280,11 @@ export default function Dashboard() {
           />
           <Kpi
             icon="alert"
-            label="Perlu perhatian"
+            label={
+              <Term hint="Sesi jualan (shift) satu gerobak dalam sehari yang jumlah cup atau uang setorannya tidak cocok dengan catatan penjualan. Sebaiknya dicek ke staf.">
+                Perlu perhatian
+              </Term>
+            }
             value={`${num(kpi.high_discrepancy_shifts)} shift`}
             hint={`Selisih tinggi • ${num(kpi.total_unrecorded_cups)} cup selisih`}
             hintClass={
@@ -266,7 +301,7 @@ export default function Dashboard() {
           <>
             <Card
               className="mt-4"
-              title="Tren omzet harian"
+              title="Tren pemasukan harian"
               subtitle={`${num(trend.length)} hari • titik biru = hari hujan`}
               action={
                 <Pill tone="muted">
@@ -278,7 +313,7 @@ export default function Dashboard() {
             >
               <Legend
                 items={[
-                  [AMBER, "Omzet harian"],
+                  [AMBER, "Pemasukan harian"],
                   ["#3E2723", "Rata-rata 7 hari", "line"],
                   [C_RAIN, "Hari hujan"],
                 ]}
@@ -333,8 +368,8 @@ export default function Dashboard() {
 
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
               <Card
-                title="Omzet per gerobak"
-                subtitle="Total omzet pada periode terpilih"
+                title="Pemasukan per gerobak"
+                subtitle="Total pemasukan pada periode terpilih"
               >
                 <div className="h-56">
                   <ResponsiveContainer>
@@ -382,7 +417,7 @@ export default function Dashboard() {
               </Card>
 
               <Card
-                title="Ritme penjualan"
+                title="Jam paling ramai"
                 subtitle={`Puncak pukul ${topHour.hour}:00 (rata-rata ${topHour.cups} cup/jam)`}
               >
                 <div className="h-56">
@@ -446,7 +481,7 @@ export default function Dashboard() {
               </Card>
               <Card
                 title="Hari tersibuk"
-                subtitle={`Rata-rata omzet per hari • ${bestDay.day} tertinggi`}
+                subtitle={`Rata-rata pemasukan per hari • ${bestDay.day} tertinggi`}
               >
                 <div className="h-40">
                   <ResponsiveContainer>
@@ -484,7 +519,10 @@ export default function Dashboard() {
                   </ResponsiveContainer>
                 </div>
               </Card>
-              <Card title="Dampak cuaca" subtitle="Rata-rata omzet per hari">
+              <Card
+                title="Dampak cuaca"
+                subtitle="Rata-rata pemasukan per hari"
+              >
                 <ul className="space-y-3">
                   {(() => {
                     const w = sum.data.weather_impact;
@@ -521,10 +559,10 @@ export default function Dashboard() {
 
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <Card
-            title="Peta operasional"
-            subtitle="Lingkaran = titik lokasi (ukuran ~ omzet)"
+            title="Peta lokasi jualan"
+            subtitle="Di mana gerobak berjualan dan tempat mana yang paling laris"
             action={
-              <Pill tone="ok">{loc.data.location_ranking.length} titik</Pill>
+              <Pill tone="ok">{loc.data.location_ranking.length} lokasi</Pill>
             }
           >
             <AdminMap locations={loc.data.location_ranking} carts={fl?.carts} />
@@ -588,7 +626,7 @@ export default function Dashboard() {
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <Card
             title="Top 5 menu terlaris"
-            subtitle="Urut jumlah terjual • persen = kontribusi omzet"
+            subtitle="Urut jumlah terjual • persen = sumbangan pemasukan"
             action={
               <Link to="/admin/menu" className={btnGhost}>
                 Kelola menu
@@ -627,8 +665,8 @@ export default function Dashboard() {
           </Card>
 
           <Card
-            title="Shift perlu ditindaklanjuti"
-            subtitle="Selisih tinggi terbaru: cup ≥ 3 atau kas > Rp 30.000"
+            title="Sesi jualan yang perlu dicek"
+            subtitle="Selisih terbaru: stok cup beda ≥ 3 atau uang kas beda > Rp 30.000"
             action={
               <Link to="/admin/laporan?tab=rekonsiliasi" className={btnGhost}>
                 Semua shift

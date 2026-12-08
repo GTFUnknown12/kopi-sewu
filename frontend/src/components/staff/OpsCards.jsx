@@ -64,22 +64,28 @@ export function LocationCard({
   onUpdateGps,
   invalid,
   isPlaceholder,
+  locked = false,
 }) {
   const gpsText = {
     idle: "Koordinat belum diperbarui",
     loading: "Mencari sinyal GPS…",
-    ok: `Koordinat diperbarui: ${gps.time}`,
+    ok: `${locked ? "Live di peta" : "Koordinat diperbarui"}: ${gps.time}${gps.accuracy ? ` · ±${gps.accuracy} m` : ""}`,
+    weak: `Sinyal GPS lemah${gps.accuracy ? ` (±${gps.accuracy} m)` : ""}, cari tempat terbuka`,
+    blocked: "Pelacakan dimatikan admin",
+    closed: "Lewat jam closing, lokasi tidak dibagikan",
     denied: "Izin lokasi ditolak",
     error: "GPS gagal, coba lagi",
   }[gps.state];
   const dot =
     gps.state === "ok"
       ? "bg-emerald"
-      : gps.state === "loading"
-        ? "bg-amber animate-pulse"
-        : gps.state === "idle"
-          ? "bg-black/25"
-          : "bg-red";
+      : gps.state === "weak"
+        ? "bg-amber"
+        : gps.state === "loading"
+          ? "bg-amber animate-pulse"
+          : gps.state === "idle"
+            ? "bg-black/25"
+            : "bg-red";
 
   return (
     <section className="rounded-2xl bg-white p-4 shadow-card">
@@ -105,7 +111,8 @@ export function LocationCard({
             value={locationId}
             onChange={(e) => onLocation(e.target.value)}
             aria-invalid={invalid}
-            className={`h-12 w-full appearance-none rounded-xl border-2 bg-cream pl-3.5 pr-10 text-sm font-semibold outline-none focus:border-amber ${
+            disabled={locked}
+            className={`h-12 w-full appearance-none rounded-xl border-2 bg-cream pl-3.5 pr-10 text-sm font-semibold outline-none focus:border-amber disabled:opacity-70 ${
               invalid ? "border-red/50" : "border-line"
             } ${locationId ? "text-espresso" : "text-muted"}`}
           >
@@ -123,6 +130,14 @@ export function LocationCard({
           />
         </span>
       </label>
+
+      {locked && (
+        <p className="mt-2 text-[11px] font-medium text-muted">
+          Lokasi dikunci selama shift berjalan. Posisi GPS dikirim otomatis ke
+          peta pelanggan; biarkan layar tetap menyala dan halaman ini terbuka.
+          Selesaikan shift untuk pindah titik.
+        </p>
+      )}
 
       <button
         type="button"
