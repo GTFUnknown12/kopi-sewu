@@ -11,6 +11,7 @@ import {
   jamWib,
   localTxId,
   startShift,
+  moveShift,
   submitTransaction,
   tanggalPanjang,
   toList,
@@ -103,6 +104,7 @@ export default function StaffPortal() {
 
   const [view, setView] = useState("kasir"); // "kasir" | "riwayat"
   const [previewActive, setPreviewActive] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [locationId, setLocationId] = useState("");
   const [sheet, setSheet] = useState(null); // "start" | "end"
   const [sheetBusy, setSheetBusy] = useState(false);
@@ -137,7 +139,7 @@ export default function StaffPortal() {
   // Lokasi mengikuti shift yang berjalan (terkunci selama shift aktif).
   useEffect(() => {
     if (activeShift) setLocationId(activeShift.location_id);
-  }, [activeShift?.shift_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeShift?.shift_id, activeShift?.location_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Jam closing terlewati saat halaman terbuka: muat ulang agar status kunci mengikuti server.
   useEffect(() => {
@@ -325,11 +327,31 @@ export default function StaffPortal() {
     } else if (activeShift) setSheet("end");
   };
 
-  const submitStart = async ({ cup_dibawa, weather }) => {
+  const changeLocation = async (nextId) => {
+    if (!activeShift || preview) {
+      setLocationId(nextId);
+      if (nextId) setInvalid(false);
+      return;
+    }
+    if (!nextId || moving || activeShift.mode_operasi !== "keliling") return;
+    setMoving(true);
+    try {
+      await moveShift(activeShift.shift_id, nextId);
+      setLocationId(nextId);
+      notify("success", "Lokasi berjualan diperbarui.");
+    } catch (e) {
+      notify("error", e.message);
+    } finally {
+      setMoving(false);
+      reloadShift();
+    }
+  };
+
+  const submitStart = async (inputs) => {
     setSheetBusy(true);
     setSheetError("");
     try {
-      await startShift({ location_id: locationId, cup_dibawa, weather });
+      await startShift({ ...inputs, location_id: locationId });
       setSheet(null);
       setBanner({ kind: "success", text: "Shift dimulai. Selamat jualan!" });
       reloadShift();
@@ -445,6 +467,11 @@ export default function StaffPortal() {
                 invalid={invalid && !active}
                 onChange={toggleShift}
               />
+              {activeShift && (
+                <p className="text-sm font-semibold text-muted">
+                  Mode {activeShift.mode_operasi} · Dibawa {activeShift.cup_dibawa} cup dan {activeShift.botol_dibawa ?? 0} botol
+                </p>
+              )}
               {locRes.error && (
                 <p
                   role="alert"
@@ -456,15 +483,14 @@ export default function StaffPortal() {
               <LocationCard
                 locations={locations}
                 locationId={locationId}
-                onLocation={(v) => {
-                  setLocationId(v);
-                  if (v) setInvalid(false);
-                }}
+                onLocation={changeLocation}
+                moving={moving}
+                roaming={!preview && activeShift?.mode_operasi === "keliling"}
                 gps={gps}
                 onUpdateGps={updateGps}
                 invalid={invalid && !locationId}
                 isPlaceholder={locRes.isPlaceholder}
-                locked={!preview && !!activeShift}
+                locked={!preview && !!activeShift && (activeShift.mode_operasi !== "keliling" || clock?.closed)}
               />
               <div className="hidden lg:block">
                 <ShiftSummary
@@ -563,6 +589,7 @@ export default function StaffPortal() {
 
       {sheet === "start" && (
         <StartShiftSheet
+          defaultMode={snap?.cart?.default_mode}
           locationName={locationName}
           busy={sheetBusy}
           error={sheetError}
@@ -573,7 +600,8 @@ export default function StaffPortal() {
       {sheet === "end" && activeShift && (
         <EndShiftSheet
           shift={activeShift}
-          sold={soldCups}
+          soldCup={soldCups}
+          soldBottles={shiftRows.filter((r) => r.unit_type === "botol").reduce((total, r) => total + r.qty, 0)}
           busy={sheetBusy}
           error={sheetError}
           onSubmit={submitEnd}
