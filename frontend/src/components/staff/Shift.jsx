@@ -35,7 +35,7 @@ export function ClosingNotice({ clock }) {
   return null;
 }
 
-function NumberField({ label, hint, value, onChange, autoFocus, max = 9 }) {
+function NumberField({ label, hint, value, onChange, autoFocus, placeholder = "0", max = 9 }) {
   return (
     <label className="block">
       <span className="mb-1.5 block text-xs font-semibold text-muted">
@@ -46,7 +46,7 @@ function NumberField({ label, hint, value, onChange, autoFocus, max = 9 }) {
         pattern="[0-9]*"
         autoFocus={autoFocus}
         value={value}
-        placeholder="0"
+        placeholder={placeholder}
         onFocus={(e) => e.target.select()}
         onChange={(e) =>
           onChange(e.target.value.replace(/\D/g, "").slice(0, max))
@@ -81,15 +81,18 @@ const ghost =
 
 export function StartShiftSheet({
   locationName,
+  defaultMode,
   busy,
   error,
   onSubmit,
   onClose,
 }) {
   const [cups, setCups] = useState("");
+  const [bottles, setBottles] = useState("");
+  const [mode, setMode] = useState(defaultMode ?? "mangkal");
   const [weather, setWeather] = useState(null);
   const n = Number(cups);
-  const valid = n >= 1 && n <= 500;
+  const valid = n >= 1 && n <= 500 && Number(bottles) <= 500;
   return (
     <Sheet onClose={onClose} label="Mulai shift">
       <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
@@ -106,6 +109,22 @@ export function StartShiftSheet({
           onChange={setCups}
           hint="Dipakai untuk mencocokkan stok saat shift selesai."
         />
+        <NumberField
+          label="Jumlah botol yang dibawa"
+          placeholder="0"
+          max={3}
+          value={bottles}
+          onChange={setBottles}
+          hint="Dipakai untuk mencocokkan stok saat shift selesai."
+        />
+        <label className="block text-xs font-semibold text-muted">
+          Mode operasi
+          <select value={mode} onChange={(e) => setMode(e.target.value)} className="mt-1 block h-12 w-full rounded-xl border-2 border-line bg-white px-3 text-base text-espresso">
+            <option value="tetap">Tetap</option>
+            <option value="mangkal">Mangkal</option>
+            <option value="keliling">Keliling</option>
+          </select>
+        </label>
         <div>
           <div className="mb-1.5 text-xs font-semibold text-muted">
             Cuaca <span className="font-medium">(opsional)</span>
@@ -133,7 +152,7 @@ export function StartShiftSheet({
       <button
         type="button"
         disabled={!valid || busy}
-        onClick={() => onSubmit({ cup_dibawa: n, weather })}
+        onClick={() => onSubmit({ cup_dibawa: n, botol_dibawa: Number(bottles), mode_operasi: mode, weather })}
         className={primary}
       >
         {busy ? "Memulai…" : "Mulai Shift"}
@@ -145,12 +164,15 @@ export function StartShiftSheet({
   );
 }
 
-export function EndShiftSheet({ shift, sold, busy, error, onSubmit, onClose }) {
-  const [sisa, setSisa] = useState("");
+export function EndShiftSheet({ shift, soldCup, soldBottles, busy, error, onSubmit, onClose }) {
+  const [sisaCup, setSisaCup] = useState("");
+  const [sisaBottles, setSisaBottles] = useState("");
   const [tunai, setTunai] = useState("");
   const [qris, setQris] = useState("");
-  const n = Number(sisa);
-  const valid = sisa !== "" && n >= 0 && n <= shift.cup_dibawa;
+  const n = Number(sisaCup);
+  const dibawa = shift.botol_dibawa ?? 0;
+  const sisa = Number(sisaBottles);
+  const valid = sisaCup !== "" && n <= shift.cup_dibawa && (dibawa === 0 || sisaBottles !== "") && sisa <= dibawa;
   return (
     <Sheet onClose={onClose} label="Selesai shift">
       <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-black/15 sm:hidden" />
@@ -164,18 +186,30 @@ export function EndShiftSheet({ shift, sold, busy, error, onSubmit, onClose }) {
       </div>
       <div className="mt-3 space-y-4 rounded-2xl bg-white p-4 shadow-card">
         <p className="text-xs font-medium text-muted">
-          Dibawa {shift.cup_dibawa} cup · tercatat terjual {sold} cup
+          Dibawa {shift.cup_dibawa} cup {dibawa} botol · tercatat terjual {soldCup} cup {soldBottles} botol
         </p>
         <NumberField
           label="Sisa cup"
           autoFocus
           max={3}
-          value={sisa}
-          onChange={setSisa}
+          value={sisaCup}
+          onChange={setSisaCup}
           hint={
-            sisa !== "" && n > shift.cup_dibawa
+            sisaCup !== "" && n > shift.cup_dibawa
               ? `Tidak boleh lebih dari ${shift.cup_dibawa}`
               : "Hitung cup kosong yang belum terpakai."
+          }
+        />
+        <NumberField
+          label="Sisa botol"
+          placeholder="0"
+          max={3}
+          value={sisaBottles}
+          onChange={setSisaBottles}
+          hint={
+            sisaBottles !== "" && sisa > dibawa
+              ? `Tidak boleh lebih dari ${dibawa}`
+              : "Hitung botol kosong yang belum terpakai."
           }
         />
         <NumberField
@@ -196,6 +230,7 @@ export function EndShiftSheet({ shift, sold, busy, error, onSubmit, onClose }) {
         onClick={() =>
           onSubmit({
             cup_sisa: n,
+            botol_sisa: sisa,
             setoran_tunai_fisik: tunai === "" ? null : Number(tunai),
             mutasi_qris_aktual: qris === "" ? null : Number(qris),
           })

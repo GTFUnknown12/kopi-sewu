@@ -5,7 +5,7 @@ import { plusMinute, normalizeClosing } from "./staffRules.js";
 // berzona server, sehingga jam bisa bergeser bila server berzona UTC.
 export const SHIFT_COLS = `shift_id, shift_date::text AS shift_date, cart_id, location_id,
   mode_operasi, start_time::text AS start_time, end_time::text AS end_time, weather,
-  cup_dibawa, cup_sisa, setoran_tunai_fisik, mutasi_qris_aktual, status`;
+  cup_dibawa, cup_sisa, botol_dibawa, botol_sisa, setoran_tunai_fisik, mutasi_qris_aktual, status`;
 
 export async function findActiveShift(q, cartId) {
   const { rows } = await q(

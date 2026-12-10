@@ -81,6 +81,8 @@ CREATE TABLE IF NOT EXISTS shifts (
     start_time          TIMESTAMP NOT NULL,
     end_time            TIMESTAMP,
     weather             VARCHAR(15) CHECK (weather IN ('Cerah', 'Berawan', 'Hujan')),
+    botol_dibawa INTEGER NOT NULL DEFAULT 0 CHECK (botol_dibawa >= 0),
+    botol_sisa INTEGER CHECK (botol_sisa BETWEEN 0 AND botol_dibawa),
     cup_dibawa          INTEGER NOT NULL CHECK (cup_dibawa >= 0),
     cup_sisa            INTEGER CHECK (cup_sisa >= 0 AND cup_sisa <= cup_dibawa),
     setoran_tunai_fisik INTEGER CHECK (setoran_tunai_fisik >= 0),

@@ -28,7 +28,7 @@ before(async () => {
       price integer NOT NULL, hpp_asumsi integer NOT NULL, image_gdrive_url text, is_available boolean NOT NULL DEFAULT true);
     CREATE TABLE shifts (shift_id varchar(20) PRIMARY KEY, shift_date date NOT NULL, cart_id varchar(10) NOT NULL, staff_user_id varchar(15),
       location_id varchar(10) NOT NULL, mode_operasi varchar(15) NOT NULL, start_time timestamp NOT NULL, end_time timestamp, weather varchar(15),
-      cup_dibawa integer NOT NULL, cup_sisa integer, setoran_tunai_fisik integer, mutasi_qris_aktual integer, status varchar(15) NOT NULL DEFAULT 'aktif');
+      cup_dibawa integer NOT NULL, cup_sisa integer, botol_dibawa integer DEFAULT 0, botol_sisa integer, setoran_tunai_fisik integer, mutasi_qris_aktual integer, status varchar(15) NOT NULL DEFAULT 'aktif');
     CREATE TABLE transactions (transaction_id varchar(15) PRIMARY KEY, shift_id varchar(20) NOT NULL, staff_user_id varchar(15),
       transaction_timestamp timestamp NOT NULL, cart_id varchar(10) NOT NULL, location_id varchar(10) NOT NULL, menu_id varchar(10) NOT NULL,
       menu_name varchar(60) NOT NULL, category varchar(20) NOT NULL, unit_type varchar(10) NOT NULL, qty integer NOT NULL, unit_price integer NOT NULL,
