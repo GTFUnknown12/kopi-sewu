@@ -461,7 +461,7 @@ export default function StaffPortal() {
           />
         ) : (
           <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-5">
-            <div className="space-y-3 lg:sticky lg:top-20 lg:space-y-4">
+            <div className="min-w-0 space-y-3 lg:sticky lg:top-20 lg:space-y-4">
               <StatusCard
                 active={active}
                 invalid={invalid && !active}
@@ -502,7 +502,7 @@ export default function StaffPortal() {
               </div>
             </div>
 
-            <div className="space-y-3 lg:space-y-4">
+            <div className="min-w-0 space-y-3 lg:space-y-4">
               <section className="rounded-2xl bg-white p-3 shadow-card xs:p-3.5 sm:p-5">
                 <div className="mb-3 flex items-center justify-between gap-2 px-0.5">
                   <div className="flex items-center gap-2 text-sm font-bold text-espresso">
