@@ -37,11 +37,14 @@ const router = Router();
 
 const startSchema = z.object({
   location_id: text("Lokasi berjualan", 10),
+  botol_dibawa: optInt("Jumlah botol dibawa", 0, 500),
+  mode_operasi: optOneOf("Mode operasi", ["tetap", "mangkal", "keliling"]),
   cup_dibawa: int("Jumlah cup dibawa", 1, 500),
   weather: optOneOf("Cuaca", ["Cerah", "Berawan", "Hujan"]),
 });
 
 const endSchema = z.object({
+  botol_sisa: optInt("Sisa botol", 0, 500),
   cup_sisa: int("Sisa cup", 0, 500),
   setoran_tunai_fisik: optInt("Setoran tunai", 0, 1_000_000_000),
   mutasi_qris_aktual: optInt("Mutasi QRIS", 0, 1_000_000_000),
@@ -141,18 +144,19 @@ router.post("/start", async (req, res, next) => {
 
         await q(
           `INSERT INTO shifts (shift_id, shift_date, cart_id, staff_user_id, location_id,
-                               mode_operasi, start_time, weather, cup_dibawa, status)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'aktif')`,
+                               mode_operasi, start_time, weather, cup_dibawa, botol_dibawa, status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'aktif')`,
           [
             shiftId,
             w.date,
             cartId,
             req.staff.user_id,
             body.location_id,
-            cart.default_mode,
+            body.mode_operasi ?? cart.default_mode,
             w.ts,
             body.weather,
             body.cup_dibawa,
+            body.botol_dibawa ?? 0,
           ],
         );
         await q(
@@ -190,6 +194,9 @@ router.post("/end", async (req, res, next) => {
           "Tidak ada shift aktif untuk diselesaikan.",
         );
       }
+      if (body.botol_sisa > active.botol_dibawa || (active.botol_dibawa > 0 && body.botol_sisa == null)) {
+        throw httpError(400, "VALIDATION_ERROR", `Isi sisa botol antara 0 dan ${active.botol_dibawa}.`);
+      }
       if (body.cup_sisa > active.cup_dibawa) {
         throw httpError(
           400,
@@ -203,7 +210,7 @@ router.post("/end", async (req, res, next) => {
       }
       await q(
         `UPDATE shifts SET status = 'selesai', end_time = $2, cup_sisa = $3,
-                setoran_tunai_fisik = $4, mutasi_qris_aktual = $5
+                setoran_tunai_fisik = $4, mutasi_qris_aktual = $5, botol_sisa = $6
           WHERE shift_id = $1`,
         [
           active.shift_id,
@@ -211,6 +218,7 @@ router.post("/end", async (req, res, next) => {
           body.cup_sisa,
           body.setoran_tunai_fisik,
           body.mutasi_qris_aktual,
+          body.botol_sisa ?? 0,
         ],
       );
       await q(
@@ -232,6 +240,45 @@ router.post("/end", async (req, res, next) => {
     });
     publish();
     res.json(out);
+  } catch (e) {
+    next(e);
+  }
+});
+
+// Pindah titik jual terdaftar, terpisah dari pengiriman koordinat GPS.
+const moveSchema = z.object({
+  shift_id: text("Shift", 20),
+  location_id: text("Lokasi berjualan", 10),
+});
+
+router.patch("/location", async (req, res, next) => {
+  try {
+    const { shift_id, location_id } = parseBody(moveSchema, req.body);
+    const cartId = req.staff.cart_id;
+    await withTransaction(async (q) => {
+      const { rows } = await q(
+        `SELECT mode_operasi FROM shifts
+          WHERE shift_id = $1 AND cart_id = $2 AND staff_user_id = $3
+            AND status = 'aktif' AND shift_date = $4 FOR UPDATE`,
+        [shift_id, cartId, req.staff.user_id, wibParts(now()).date],
+      );
+      if (!rows.length || closingInfo(wibParts(now()), env.staffClosingTime).is_closed) {
+        throw httpError(409, "SHIFT_LOCKED", "Shift tidak aktif atau sudah lewat jam closing.");
+      }
+      if (rows[0].mode_operasi !== "keliling") {
+        throw httpError(409, "LOCATION_LOCKED", "Hanya shift keliling yang dapat pindah lokasi.");
+      }
+      const location = await q("SELECT location_id FROM locations WHERE location_id = $1", [location_id]);
+      if (!location.rowCount) throw httpError(400, "VALIDATION_ERROR", "Lokasi berjualan tidak ditemukan.");
+      await q("UPDATE shifts SET location_id = $2 WHERE shift_id = $1", [shift_id, location_id]);
+      await q(
+        `UPDATE carts SET current_location_id = $2, current_latitude = NULL,
+                current_longitude = NULL, last_updated_at = NOW() WHERE cart_id = $1`,
+        [cartId, location_id],
+      );
+    });
+    publish();
+    res.json({ shift_id, location_id });
   } catch (e) {
     next(e);
   }

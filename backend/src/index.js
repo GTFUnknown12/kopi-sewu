@@ -12,7 +12,15 @@ if (!env.jwtSecret) {
   );
 }
 
-createApp().listen(env.port, () => {
+createApp().listen(env.port, (error) => {
+  if (error) {
+    const reason = error.code === "EADDRINUSE"
+      ? `Port ${env.port} sudah digunakan. Hentikan backend lama sebelum menjalankan server lagi.`
+      : error.message;
+    console.error(`[karsa-backend] Gagal memulai server: ${reason}`);
+    process.exitCode = 1;
+    return;
+  }
   console.log(
     `[karsa-backend] http://localhost:${env.port}/api/v1/health (mock=${env.useMockData})`,
   );

@@ -65,6 +65,8 @@ export function LocationCard({
   invalid,
   isPlaceholder,
   locked = false,
+  moving = false,
+  roaming = false,
 }) {
   const gpsText = {
     idle: "Koordinat belum diperbarui",
@@ -104,19 +106,19 @@ export function LocationCard({
 
       <label className="block">
         <span className="mb-1.5 block text-xs font-semibold text-muted">
-          Pilih titik mangkal
+          Pilih lokasi berjualan
         </span>
         <span className="relative block">
           <select
             value={locationId}
             onChange={(e) => onLocation(e.target.value)}
             aria-invalid={invalid}
-            disabled={locked}
+            disabled={locked || moving}
             className={`h-12 w-full appearance-none rounded-xl border-2 bg-cream pl-3.5 pr-10 text-sm font-semibold outline-none focus:border-amber disabled:opacity-70 ${
               invalid ? "border-red/50" : "border-line"
             } ${locationId ? "text-espresso" : "text-muted"}`}
           >
-            <option value="">— Pilih lokasi mangkal —</option>
+            <option value="" disabled={roaming}>— Pilih lokasi berjualan —</option>
             {locations.map((l) => (
               <option key={l.location_id} value={l.location_id}>
                 {l.location_name}
@@ -131,6 +133,11 @@ export function LocationCard({
         </span>
       </label>
 
+      {roaming && !locked && (
+        <p role="status" className="mt-2 text-xs text-muted">
+          {moving ? "Menyimpan lokasi…" : "Mode keliling: transaksi berikutnya memakai lokasi yang dipilih."}
+        </p>
+      )}
       {locked && (
         <p className="mt-2 text-[11px] font-medium text-muted">
           Lokasi dikunci selama shift berjalan. Posisi GPS dikirim otomatis ke

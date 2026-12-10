@@ -253,6 +253,8 @@ export const getCurrentShift = () =>
   }));
 export const startShift = (o) =>
   api(EP.shiftStart, { method: "POST", body: body(o) });
+export const moveShift = (shiftId, locationId) =>
+  api(EP.shiftLocation, { method: "PATCH", body: body({ shift_id: shiftId, location_id: locationId }) });
 export const endShift = (o) =>
   api(EP.shiftEnd, { method: "POST", body: body(o) });
 export const sendLocation = (o) =>
