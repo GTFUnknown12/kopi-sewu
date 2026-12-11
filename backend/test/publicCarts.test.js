@@ -72,12 +72,32 @@ test("tanpa GPS -> titik lokasi pilihan staf; tanpa lokasi -> titik asal", () =>
   assert.equal(r.carts[0].position_source, "home");
 });
 
+test("shift aktif tetap memakai GPS walau flag is_active tertinggal false", () => {
+  const cart = buildPublicCarts(
+    [
+      {
+        ...base,
+        is_active: false,
+        current_latitude: "1.13",
+        current_longitude: "104.05",
+        last_updated_at: new Date(T0),
+      },
+    ],
+    { nowMs: T0 },
+  ).carts[0];
+  assert.deepEqual(
+    [cart.status, cart.position_source, cart.lat, cart.lng],
+    ["aktif", "gps", 1.13, 104.05],
+  );
+});
+
 test("tutup, belum diizinkan admin, dan lewat jam closing", () => {
   const r = buildPublicCarts(
     [
       {
         ...base,
         is_active: false,
+        shift_start: null,
         current_latitude: "9",
         current_longitude: "9",
       },

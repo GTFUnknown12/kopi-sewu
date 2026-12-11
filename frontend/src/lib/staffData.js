@@ -5,17 +5,16 @@ import { EP } from "./endpoints.js";
 /* ------------------------------------------------------------------------------------------
  * DATA & KONTRAK UNTUK PORTAL STAF
  * Utk mas adlan
- * Selama endpoint belum ada (404/501) layar memakai data contoh di bawah (sama dengan seed DB:
- * 14 menu & 6 lokasi) dan menampilkan lencana "Data contoh". Begitu endpoint dibuat, layar
+ * Selama endpoint menu belum ada (404/501) layar memakai data contoh di bawah
+ * dan menampilkan lencana "Data contoh". Begitu endpoint dibuat, layar
  * otomatis memakai data asli (lihat useResource di adminData.js).
  *
  * GET  /api/v1/menu
  *   -> { menu: [{ menu_id, menu_name, category: 'Kopi'|'Non Kopi'|'Botolan', unit_type: 'cup'|'botol',
  *        price, image_url|null, is_available }] }            (tabel menu)
- * GET  /api/v1/locations
- *   -> { locations: [{ location_id, location_name, area }] }  (tabel locations)
+ * GET  /api/v1/locations -> data lokasi untuk referensi internal GPS (tidak ditampilkan sebagai opsi staf)
  * POST /api/v1/transactions
- *   body { mode: 'satuan'|'batch', location_id, payment_method: 'Tunai'|'QRIS',
+ *   body { mode: 'satuan'|'batch', payment_method: 'Tunai'|'QRIS',
  *          items: [{ menu_id, qty }] }
  *   -> { transaction_id, total_qty, total_price }
  *   Harga, kategori, unit_type, total, HPP WAJIB dihitung backend (jangan percaya angka dari frontend).
@@ -23,7 +22,7 @@ import { EP } from "./endpoints.js";
  *
  * ENDPOINT LIVE (riwayat harian + shift) — penjelasan lengkap: docs/FITUR_STAF_RIWAYAT_HARIAN.md
  * GET   /shifts/current            -> { server_time, wib, closing, cart, shift|null }
- * POST  /shifts/start              { location_id, cup_dibawa, weather? }
+ * POST  /shifts/start              { cup_dibawa, botol_dibawa?, mode_operasi?, weather? }
  * POST  /shifts/end                { cup_sisa, setoran_tunai_fisik?, mutasi_qris_aktual? }
  * GET   /transactions?date=        -> { date, is_today, closing, summary, shifts[], rows[] }
  * PATCH /transactions/:id          { menu_id?, qty?, payment_method? }   403 TX_LOCKED bila terkunci
@@ -164,41 +163,6 @@ export const MENU_PLACEHOLDER = {
   ],
 };
 
-export const LOCATIONS_PLACEHOLDER = {
-  locations: [
-    {
-      location_id: "LOC-01",
-      location_name: "Outlet Kopi Sewu (Vitka Futsal Tiban)",
-      area: "Tiban, Sekupang",
-    },
-    {
-      location_id: "LOC-02",
-      location_name: "Tiban Centre (Jl. Gajah Mada)",
-      area: "Tiban, Sekupang",
-    },
-    {
-      location_id: "LOC-03",
-      location_name: "STC Sekupang (Sungai Harapan)",
-      area: "Sekupang",
-    },
-    {
-      location_id: "LOC-04",
-      location_name: "Kawasan Kampus UIB (Baloi - Sei Ladi)",
-      area: "Baloi",
-    },
-    {
-      location_id: "LOC-05",
-      location_name: "Alun-Alun Engku Putri Batam Centre",
-      area: "Batam Centre",
-    },
-    {
-      location_id: "LOC-06",
-      location_name: "Kawasan Politeknik Negeri Batam (Polibatam)",
-      area: "Batam Centre",
-    },
-  ],
-};
-
 export const CATEGORIES = ["Semua", "Kopi", "Non Kopi", "Botolan"];
 
 /** Terima bentuk { menu: [...] } maupun array langsung. */
@@ -251,10 +215,9 @@ export const getCurrentShift = () =>
     // selisih jam server vs jam HP, agar hitung mundur closing tidak tergantung jam HP yang salah
     _offset: Date.parse(d.server_time) - Date.now(),
   }));
+export const getStaffLocations = () => api(EP.locationList);
 export const startShift = (o) =>
   api(EP.shiftStart, { method: "POST", body: body(o) });
-export const moveShift = (shiftId, locationId) =>
-  api(EP.shiftLocation, { method: "PATCH", body: body({ shift_id: shiftId, location_id: locationId }) });
 export const endShift = (o) =>
   api(EP.shiftEnd, { method: "POST", body: body(o) });
 export const sendLocation = (o) =>

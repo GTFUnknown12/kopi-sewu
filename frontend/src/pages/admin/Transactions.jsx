@@ -376,33 +376,42 @@ export default function Transactions() {
 export function Pager({ p, onPage }) {
   if (p.pages <= 1) return null;
   const b =
-    "min-h-9 rounded-xl border border-line px-3 text-xs font-semibold text-espresso hover:bg-sand disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-amber";
+    "min-h-9 rounded-xl border border-line px-2 text-xs font-semibold text-espresso hover:bg-sand disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-amber sm:px-3";
   return (
     <nav
-      className="mt-3 flex items-center justify-between gap-2"
+      className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"
       aria-label="Halaman"
     >
       <span className="text-[11px] text-muted">{num(p.total)} data</span>
-      <div className="flex items-center gap-2">
-        <button className={b} disabled={p.page <= 1} onClick={() => onPage(1)}>
+      <div className="flex min-w-0 items-center justify-between gap-1 sm:justify-end sm:gap-2">
+        <button
+          className={b}
+          aria-label="Halaman pertama"
+          disabled={p.page <= 1}
+          onClick={() => onPage(1)}
+        >
           «
         </button>
         <button
           className={b}
+          aria-label="Halaman sebelumnya"
           disabled={p.page <= 1}
           onClick={() => onPage(p.page - 1)}
         >
-          Sebelumnya
+          <span className="sm:hidden">‹</span>
+          <span className="hidden sm:inline">Sebelumnya</span>
         </button>
-        <span className="px-1 text-xs font-semibold tabular-nums text-espresso">
+        <span className="shrink-0 px-1 text-xs font-semibold tabular-nums text-espresso">
           {p.page} / {num(p.pages)}
         </span>
         <button
           className={b}
+          aria-label="Halaman berikutnya"
           disabled={p.page >= p.pages}
           onClick={() => onPage(p.page + 1)}
         >
-          Berikutnya
+          <span className="sm:hidden">›</span>
+          <span className="hidden sm:inline">Berikutnya</span>
         </button>
       </div>
     </nav>

@@ -1,6 +1,6 @@
 import Icon from "../Icon.jsx";
 import SectionHead from "./SectionHead.jsx";
-import Reveal from "./Reveal.jsx";
+import Reveal from "../Reveal.jsx";
 
 const STEPS = [
   {

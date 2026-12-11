@@ -9,7 +9,6 @@ import {
   int,
   optInt,
   optOneOf,
-  text,
   num,
   optNum,
 } from "../lib/validate.js";
@@ -31,16 +30,17 @@ import {
 
 // Siklus shift harian staf (semua butuh token role staff; pemasangan di routes/index.js).
 //   GET  /api/v1/shifts/current   status shift + jam closing + info gerobak
-//   POST /api/v1/shifts/start     "Mulai Jualan"  { location_id, cup_dibawa, weather? }
+//   POST /api/v1/shifts/start     "Mulai Jualan"  { cup_dibawa, weather? }
 //   POST /api/v1/shifts/end       "Selesai Shift" { cup_sisa, setoran_tunai_fisik?, mutasi_qris_aktual? }
 const router = Router();
 
 const startSchema = z.object({
-  location_id: text("Lokasi berjualan", 10),
   botol_dibawa: optInt("Jumlah botol dibawa", 0, 500),
   mode_operasi: optOneOf("Mode operasi", ["tetap", "mangkal", "keliling"]),
   cup_dibawa: int("Jumlah cup dibawa", 1, 500),
   weather: optOneOf("Cuaca", ["Cerah", "Berawan", "Hujan"]),
+  latitude: optNum("Latitude", -11.5, 6.5),
+  longitude: optNum("Longitude", 94.5, 141.5),
 });
 
 const endSchema = z.object({
@@ -64,10 +64,59 @@ const round6 = (n) => Math.round(n * 1e6) / 1e6;
 
 async function getCart(q, cartId) {
   const { rows } = await q(
-    `SELECT cart_id, cart_name, default_mode, cup_capacity FROM carts WHERE cart_id = $1`,
+    `SELECT c.cart_id, c.cart_name, c.default_mode, c.cup_capacity, c.unit_type,
+            c.home_location_id, l.location_name AS home_location_name
+       FROM carts c LEFT JOIN locations l ON l.location_id = c.home_location_id
+      WHERE c.cart_id = $1`,
     [cartId],
   );
   return rows[0] ?? null;
+}
+
+async function resolveShiftLocation(q, cart, { latitude, longitude }) {
+  if (cart.home_location_id && cart.home_location_name) {
+    return cart.home_location_id;
+  }
+  if (cart.unit_type === "outlet_tetap") {
+    throw httpError(
+      400,
+      "LOCATION_NOT_CONFIGURED",
+      "Lokasi outlet tetap belum diatur di database.",
+    );
+  }
+  if (latitude == null || longitude == null) {
+    throw httpError(
+      400,
+      "GPS_REQUIRED",
+      "Aktifkan lokasi perangkat sebelum memulai shift.",
+    );
+  }
+  const { rows } = await q(
+    `SELECT location_id, latitude, longitude FROM locations`,
+  );
+  if (!rows.length) {
+    throw httpError(
+      503,
+      "LOCATION_CATALOG_EMPTY",
+      "Data lokasi belum tersedia. Hubungi admin.",
+    );
+  }
+  const radians = (value) => (value * Math.PI) / 180;
+  const distance = (location) => {
+    const lat = Number(location.latitude);
+    const lng = Number(location.longitude);
+    const dLat = radians(lat - latitude);
+    const dLng = radians(lng - longitude);
+    const h =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(radians(latitude)) *
+        Math.cos(radians(lat)) *
+        Math.sin(dLng / 2) ** 2;
+    return 6371000 * 2 * Math.asin(Math.sqrt(h));
+  };
+  return rows.reduce((nearest, location) =>
+    !nearest || distance(location) < distance(nearest) ? location : nearest,
+  ).location_id;
 }
 
 router.get("/current", async (req, res, next) => {
@@ -120,20 +169,18 @@ router.post("/start", async (req, res, next) => {
             "Shift Anda masih berjalan. Selesaikan dulu sebelum memulai yang baru.",
           );
         }
-        const loc = await q(
-          `SELECT location_id FROM locations WHERE location_id = $1`,
-          [body.location_id],
-        );
-        if (!loc.rows[0]) {
-          throw httpError(
-            400,
-            "VALIDATION_ERROR",
-            "Lokasi yang dipilih tidak ditemukan",
-          );
-        }
         const cart = await getCart(q, cartId);
         if (!cart)
           throw httpError(400, "VALIDATION_ERROR", "Gerobak tidak ditemukan");
+        const locationId = await resolveShiftLocation(q, cart, body);
+        const hasGps =
+          cart.unit_type !== "outlet_tetap" &&
+          body.latitude != null &&
+          body.longitude != null;
+        const modeOperasi =
+          cart.unit_type === "outlet_tetap"
+            ? "tetap"
+            : (body.mode_operasi ?? cart.default_mode);
 
         const prefix = `SHF-${w.date.replaceAll("-", "")}-`;
         const last = await q(
@@ -151,8 +198,8 @@ router.post("/start", async (req, res, next) => {
             w.date,
             cartId,
             req.staff.user_id,
-            body.location_id,
-            body.mode_operasi ?? cart.default_mode,
+            locationId,
+            modeOperasi,
             w.ts,
             body.weather,
             body.cup_dibawa,
@@ -161,9 +208,14 @@ router.post("/start", async (req, res, next) => {
         );
         await q(
           `UPDATE carts SET is_active = TRUE, current_location_id = $2,
-                  current_latitude = NULL, current_longitude = NULL, last_updated_at = NOW()
+                  current_latitude = $3, current_longitude = $4, last_updated_at = NOW()
             WHERE cart_id = $1`,
-          [cartId, body.location_id],
+          [
+            cartId,
+            locationId,
+            hasGps ? round6(body.latitude) : null,
+            hasGps ? round6(body.longitude) : null,
+          ],
         );
         const { rows } = await q(
           `SELECT ${SHIFT_COLS} FROM shifts WHERE shift_id = $1`,
@@ -245,48 +297,9 @@ router.post("/end", async (req, res, next) => {
   }
 });
 
-// Pindah titik jual terdaftar, terpisah dari pengiriman koordinat GPS.
-const moveSchema = z.object({
-  shift_id: text("Shift", 20),
-  location_id: text("Lokasi berjualan", 10),
-});
-
-router.patch("/location", async (req, res, next) => {
-  try {
-    const { shift_id, location_id } = parseBody(moveSchema, req.body);
-    const cartId = req.staff.cart_id;
-    await withTransaction(async (q) => {
-      const { rows } = await q(
-        `SELECT mode_operasi FROM shifts
-          WHERE shift_id = $1 AND cart_id = $2 AND staff_user_id = $3
-            AND status = 'aktif' AND shift_date = $4 FOR UPDATE`,
-        [shift_id, cartId, req.staff.user_id, wibParts(now()).date],
-      );
-      if (!rows.length || closingInfo(wibParts(now()), env.staffClosingTime).is_closed) {
-        throw httpError(409, "SHIFT_LOCKED", "Shift tidak aktif atau sudah lewat jam closing.");
-      }
-      if (rows[0].mode_operasi !== "keliling") {
-        throw httpError(409, "LOCATION_LOCKED", "Hanya shift keliling yang dapat pindah lokasi.");
-      }
-      const location = await q("SELECT location_id FROM locations WHERE location_id = $1", [location_id]);
-      if (!location.rowCount) throw httpError(400, "VALIDATION_ERROR", "Lokasi berjualan tidak ditemukan.");
-      await q("UPDATE shifts SET location_id = $2 WHERE shift_id = $1", [shift_id, location_id]);
-      await q(
-        `UPDATE carts SET current_location_id = $2, current_latitude = NULL,
-                current_longitude = NULL, last_updated_at = NOW() WHERE cart_id = $1`,
-        [cartId, location_id],
-      );
-    });
-    publish();
-    res.json({ shift_id, location_id });
-  } catch (e) {
-    next(e);
-  }
-});
-
 // POST /shifts/location { latitude, longitude, accuracy? }
 // Posisi GPS perangkat staf -> carts.current_* -> langsung disiarkan ke peta customer.
-// Hanya bila shift aktif, izin admin (is_authorized) menyala, dan belum lewat jam closing.
+// Hanya bila shift aktif dan belum lewat jam closing. Izin admin hanya mengatur visibilitas peta.
 router.post("/location", async (req, res, next) => {
   try {
     const b = parseBody(locSchema, req.body);
@@ -311,38 +324,35 @@ router.post("/location", async (req, res, next) => {
         `Sudah lewat jam closing (${closing.closing_time}). Lokasi tidak lagi dibagikan.`,
       );
     }
-    const { rows } = await query(
-      `SELECT is_authorized, is_active FROM carts WHERE cart_id = $1`,
-      [cartId],
-    );
-    const c = rows[0];
-    if (!c) throw httpError(404, "NOT_FOUND", "Gerobak tidak ditemukan");
-    if (!c.is_authorized) {
-      throw httpError(
-        403,
-        "GPS_NOT_ALLOWED",
-        "Pelacakan lokasi gerobak dinonaktifkan oleh admin.",
+    await withTransaction(async (q) => {
+      const { rows: cartRows } = await q(
+        `SELECT unit_type FROM carts WHERE cart_id = $1`,
+        [cartId],
       );
-    }
-    if (!c.is_active) {
-      throw httpError(
-        409,
-        "NO_ACTIVE_SHIFT",
-        "Mulai shift dulu untuk membagikan lokasi.",
+      const cart = cartRows[0];
+      if (!cart) throw httpError(404, "NOT_FOUND", "Gerobak tidak ditemukan");
+      if (cart.unit_type === "outlet_tetap") {
+        throw httpError(409, "LOCATION_FIXED", "Lokasi outlet tetap dan tidak memakai GPS gerobak.");
+      }
+      const { rows: activeShifts } = await q(
+        `SELECT shift_id FROM shifts
+          WHERE cart_id = $1 AND status = 'aktif'
+          LIMIT 1`,
+        [cartId],
       );
-    }
-    const upd = await query(
-      `UPDATE carts SET current_latitude = $2, current_longitude = $3, last_updated_at = NOW()
-        WHERE cart_id = $1 AND is_active = TRUE AND is_authorized = TRUE`,
-      [cartId, round6(b.latitude), round6(b.longitude)],
-    );
-    if (!upd.rowCount) {
-      throw httpError(
-        409,
-        "NO_ACTIVE_SHIFT",
-        "Mulai shift dulu untuk membagikan lokasi.",
+      if (!activeShifts.length) {
+        throw httpError(
+          409,
+          "NO_ACTIVE_SHIFT",
+          "Mulai shift dulu untuk membagikan lokasi.",
+        );
+      }
+      await q(
+        `UPDATE carts SET current_latitude = $2, current_longitude = $3, last_updated_at = NOW()
+          WHERE cart_id = $1`,
+        [cartId, round6(b.latitude), round6(b.longitude)],
       );
-    }
+    });
     lastAccepted.set(cartId, t.getTime());
     publish();
     res.json({ accepted: true, updated_at: t.toISOString() });

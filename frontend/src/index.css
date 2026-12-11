@@ -215,6 +215,10 @@ h3,
     opacity: 1;
     transform: none;
   }
+  .reveal-repeat {
+    transform: translateY(12px);
+    transition-duration: 0.45s;
+  }
 }
 
 .ks-pin {

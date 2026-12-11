@@ -1,4 +1,5 @@
 import Icon from "./Icon.jsx";
+import Reveal from "./Reveal.jsx";
 
 export default function Kpi({
   label,
@@ -9,8 +10,10 @@ export default function Kpi({
   children,
   icon,
   accent = false,
+  reveal = true,
+  revealDelay = 0,
 }) {
-  return (
+  const card = (
     <div
       className={`min-w-0 rounded-2xl p-4 shadow-card ${accent ? "bg-gradient-espresso text-cream" : "bg-white"}`}
     >
@@ -43,5 +46,13 @@ export default function Kpi({
         </p>
       )}
     </div>
+  );
+
+  return reveal ? (
+    <Reveal repeat delay={revealDelay} className="min-w-0">
+      {card}
+    </Reveal>
+  ) : (
+    card
   );
 }

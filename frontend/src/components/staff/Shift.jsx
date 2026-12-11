@@ -81,6 +81,7 @@ const ghost =
 
 export function StartShiftSheet({
   locationName,
+  fixedLocation = false,
   defaultMode,
   busy,
   error,
@@ -89,7 +90,9 @@ export function StartShiftSheet({
 }) {
   const [cups, setCups] = useState("");
   const [bottles, setBottles] = useState("");
-  const [mode, setMode] = useState(defaultMode ?? "mangkal");
+  const [mode, setMode] = useState(
+    fixedLocation ? "tetap" : (defaultMode ?? "mangkal"),
+  );
   const [weather, setWeather] = useState(null);
   const n = Number(cups);
   const valid = n >= 1 && n <= 500 && Number(bottles) <= 500;
@@ -117,14 +120,20 @@ export function StartShiftSheet({
           onChange={setBottles}
           hint="Dipakai untuk mencocokkan stok saat shift selesai."
         />
-        <label className="block text-xs font-semibold text-muted">
-          Mode operasi
-          <select value={mode} onChange={(e) => setMode(e.target.value)} className="mt-1 block h-12 w-full rounded-xl border-2 border-line bg-white px-3 text-base text-espresso">
-            <option value="tetap">Tetap</option>
-            <option value="mangkal">Mangkal</option>
-            <option value="keliling">Keliling</option>
-          </select>
-        </label>
+        {fixedLocation ? (
+          <div className="rounded-xl bg-cream p-3 text-xs font-semibold text-muted">
+            Mode operasi tetap · lokasi outlet tidak dapat dipindah.
+          </div>
+        ) : (
+          <label className="block text-xs font-semibold text-muted">
+            Mode operasi
+            <select value={mode} onChange={(e) => setMode(e.target.value)} className="mt-1 block h-12 w-full rounded-xl border-2 border-line bg-white px-3 text-base text-espresso">
+              <option value="tetap">Tetap</option>
+              <option value="mangkal">Mangkal</option>
+              <option value="keliling">Keliling</option>
+            </select>
+          </label>
+        )}
         <div>
           <div className="mb-1.5 text-xs font-semibold text-muted">
             Cuaca <span className="font-medium">(opsional)</span>
