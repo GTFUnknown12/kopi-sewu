@@ -29,7 +29,7 @@ export const EP = {
   adminMenuItem: (id) => `/admin/menu/${id}`,
   staffAccounts: "/admin/staff",
   staffAccount: (userId) => `/admin/staff/${userId}`,
-  // Portal staf (bukan bagian admin): menu sudah live; lokasi & simpan transaksi masih placeholder di lib/staffData.js
+  // Portal staf (bukan bagian admin): lokasi master dipakai internal, tidak menjadi pilihan UI.
   menu: "/menu",
   locationList: "/locations",
   posTransactions: "/transactions",

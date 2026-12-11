@@ -2,7 +2,7 @@ import { useState } from "react";
 import Icon from "../Icon.jsx";
 import MenuImage from "../staff/MenuImage.jsx";
 import SectionHead from "./SectionHead.jsx";
-import Reveal from "./Reveal.jsx";
+import Reveal from "../Reveal.jsx";
 import { rupiah } from "../../lib/format.js";
 
 const CATEGORIES = ["Semua", "Kopi", "Non Kopi", "Botolan"];

@@ -74,9 +74,9 @@ export function ChartTip({ active, payload, label, format }) {
   );
 }
 
-export const SegTabs = ({ value, onChange, options, label }) => (
+export const SegTabs = ({ value, onChange, options, label, className = "" }) => (
   <div
-    className="flex rounded-xl bg-sand p-1 text-xs font-semibold"
+    className={`flex rounded-xl bg-sand p-1 text-xs font-semibold ${className}`}
     role="group"
     aria-label={label}
   >

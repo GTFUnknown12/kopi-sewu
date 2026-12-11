@@ -95,7 +95,7 @@ Dipakai: Portal Staf (grid menu). Sumber: tabel `menu`.
 
 ### 5. `GET /api/v1/locations` — role: staff/admin
 
-Dipakai: dropdown "Lokasi Berjualan". Sumber: tabel `locations`.
+Data master lokasi untuk kebutuhan peta/administrasi dan referensi lokasi otomatis saat basis gerobak tidak tersedia. Portal staf tidak menampilkan pilihan lokasi; GPS menentukan titik master terdekat hanya untuk referensi internal shift.
 
 ```json
 {
@@ -103,7 +103,9 @@ Dipakai: dropdown "Lokasi Berjualan". Sumber: tabel `locations`.
     {
       "location_id": "LOC-02",
       "location_name": "Tiban Centre (Jl. Gajah Mada)",
-      "area": "Tiban, Sekupang"
+      "area": "Tiban, Sekupang",
+      "latitude": 1.1,
+      "longitude": 103.9
     }
   ]
 }
@@ -116,14 +118,13 @@ Dipakai: tombol "Simpan Transaksi" (Kasir Cepat dan Rekap Batch).
 ```json
 // request
 { "mode": "satuan",                  // "satuan" | "batch"
-  "location_id": "LOC-02",
   "payment_method": "Tunai",         // WAJIB "Tunai" | "QRIS"
   "items": [{ "menu_id": "MNU-02", "qty": 2 }, { "menu_id": "MNU-03", "qty": 1 }] }
 // response 201
 { "transaction_id": "KS-201126-048", "total_qty": 3, "total_price": 45000 }
 ```
 
-Aturan (dari panduan DS): `unit_price`, `category`, `unit_type`, `total_price`, `hpp_asumsi_total` **dihitung backend**, jangan percaya angka dari frontend. `qty` 1–100 per item; `qty >= 15` → `order_type = 'bulk_order'`. Tolak jika `location_id` kosong. Satu request = beberapa baris `transactions`.
+Aturan (dari panduan DS): `unit_price`, `category`, `unit_type`, `total_price`, `hpp_asumsi_total` **dihitung backend**, jangan percaya angka dari frontend. `qty` 1–100 per item; `qty >= 15` → `order_type = 'bulk_order'`. `location_id` diambil dari shift aktif dan tidak diterima dari klien. Satu request = beberapa baris `transactions`.
 Frontend belum memakai `total_price` dari server kecuali ada; bila ada, itu yang tampil di struk.
 
 ### 7. (Sudah ada, masih mock) `GET /api/v1/dashboard/*`

@@ -187,14 +187,8 @@ router.patch("/carts/:cart_id/authorization", async (req, res, next) => {
       }),
       req.body,
     );
-    // Izin dicabut -> gerobak langsung tidak aktif & koordinat live staf dihapus (privasi).
-    // Izin dinyalakan lagi -> is_active kembali mengikuti shift yang MASIH berjalan: tanpa ini, shift
-    // 'aktif' tetap ada tetapi gerobak hilang dari peta dan staf tidak bisa memulai shift baru.
     const { rows } = await query(
-      `UPDATE carts SET is_authorized = $2,
-              is_active = CASE WHEN $2 THEN EXISTS (SELECT 1 FROM shifts s WHERE s.cart_id = carts.cart_id AND s.status = 'aktif') ELSE FALSE END,
-              current_latitude = CASE WHEN $2 THEN current_latitude ELSE NULL END,
-              current_longitude = CASE WHEN $2 THEN current_longitude ELSE NULL END
+      `UPDATE carts SET is_authorized = $2
         WHERE cart_id = $1 RETURNING cart_id, is_authorized, is_active`,
       [req.params.cart_id, allowed],
     );

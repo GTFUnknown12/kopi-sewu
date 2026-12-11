@@ -26,6 +26,7 @@ function meters(a, b) {
  */
 export function useLocationSharing({ enabled, onDenied, onShiftGone }) {
   const [gps, setGps] = useState({ state: "idle", time: "", accuracy: null });
+  const [coordinates, setCoordinates] = useState(null);
   const last = useRef({ lat: null, lng: null, at: 0 });
   const latest = useRef(null);
   const inflight = useRef(false);
@@ -53,19 +54,21 @@ export function useLocationSharing({ enabled, onDenied, onShiftGone }) {
       });
       if (r.accepted === false) return; // server membatasi kecepatan kiriman
       last.current = { lat, lng, at: now };
+      setCoordinates({ latitude: lat, longitude: lng });
       setGps({
         state: "ok",
         time: jamWib(),
         accuracy: Math.round(accuracy ?? 0),
       });
     } catch (e) {
-      if (e.code === "LOW_ACCURACY")
+      if (e.code === "LOW_ACCURACY") {
+        setCoordinates({ latitude: lat, longitude: lng });
         setGps({
           state: "weak",
           time: "",
           accuracy: Math.round(accuracy ?? 0),
         });
-      else if (e.code === "GPS_NOT_ALLOWED")
+      } else if (e.code === "GPS_NOT_ALLOWED")
         setGps({ state: "blocked", time: "", accuracy: null });
       else if (e.code === "DAY_CLOSED") {
         setGps({ state: "closed", time: "", accuracy: null });
@@ -82,6 +85,7 @@ export function useLocationSharing({ enabled, onDenied, onShiftGone }) {
   useEffect(() => {
     if (!enabled) {
       latest.current = null;
+      setCoordinates(null);
       setGps((s) =>
         s.state === "denied" ? s : { state: "idle", time: "", accuracy: null },
       );
@@ -142,6 +146,10 @@ export function useLocationSharing({ enabled, onDenied, onShiftGone }) {
     navigator.geolocation.getCurrentPosition(
       (p) => {
         latest.current = p;
+        setCoordinates({
+          latitude: p.coords.latitude,
+          longitude: p.coords.longitude,
+        });
         if (enabledRef.current) push(p, true);
         else
           setGps({
@@ -160,5 +168,5 @@ export function useLocationSharing({ enabled, onDenied, onShiftGone }) {
     );
   }, [push]);
 
-  return { gps, refresh };
+  return { gps, coordinates, refresh };
 }

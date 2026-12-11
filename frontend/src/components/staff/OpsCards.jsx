@@ -1,5 +1,4 @@
 import Icon from "../Icon.jsx";
-import PlaceholderBadge from "../PlaceholderBadge.jsx";
 
 export function Toggle({ on, onChange, label }) {
   return (
@@ -57,23 +56,17 @@ export function StatusCard({ active, onChange, invalid }) {
 }
 
 export function LocationCard({
-  locations,
-  locationId,
-  onLocation,
+  fixedLocation,
+  locationName,
   gps,
   onUpdateGps,
-  invalid,
-  isPlaceholder,
-  locked = false,
-  moving = false,
-  roaming = false,
 }) {
   const gpsText = {
     idle: "Koordinat belum diperbarui",
     loading: "Mencari sinyal GPS…",
-    ok: `${locked ? "Live di peta" : "Koordinat diperbarui"}: ${gps.time}${gps.accuracy ? ` · ±${gps.accuracy} m` : ""}`,
+    ok: `Koordinat diperbarui: ${gps.time}${gps.accuracy ? ` · ±${gps.accuracy} m` : ""}`,
     weak: `Sinyal GPS lemah${gps.accuracy ? ` (±${gps.accuracy} m)` : ""}, cari tempat terbuka`,
-    blocked: "Pelacakan dimatikan admin",
+    blocked: "Lokasi disembunyikan dari peta oleh admin",
     closed: "Lewat jam closing, lokasi tidak dibagikan",
     denied: "Izin lokasi ditolak",
     error: "GPS gagal, coba lagi",
@@ -98,66 +91,36 @@ export function LocationCard({
           </span>
           Lokasi Berjualan
         </div>
-        <PlaceholderBadge
-          show={isPlaceholder}
-          endpoint="GET /api/v1/locations"
-        />
       </div>
 
-      <label className="block">
-        <span className="mb-1.5 block text-xs font-semibold text-muted">
-          Pilih lokasi berjualan
-        </span>
-        <span className="relative block">
-          <select
-            value={locationId}
-            onChange={(e) => onLocation(e.target.value)}
-            aria-invalid={invalid}
-            disabled={locked || moving}
-            className={`h-12 w-full appearance-none rounded-xl border-2 bg-cream pl-3.5 pr-10 text-sm font-semibold outline-none focus:border-amber disabled:opacity-70 ${
-              invalid ? "border-red/50" : "border-line"
-            } ${locationId ? "text-espresso" : "text-muted"}`}
+      {fixedLocation ? (
+        <div className="rounded-xl border border-line bg-cream p-3">
+          <p className="text-[11px] font-semibold text-muted">
+            Outlet tetap · lokasi dari database
+          </p>
+          <p className="mt-1 text-sm font-bold text-espresso">
+            {locationName || "Lokasi outlet belum diatur"}
+          </p>
+        </div>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={onUpdateGps}
+            disabled={gps.state === "loading"}
+            className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-amber/30 bg-amber-soft text-sm font-bold text-amber-deep transition active:scale-[.99] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-amber"
           >
-            <option value="" disabled={roaming}>— Pilih lokasi berjualan —</option>
-            {locations.map((l) => (
-              <option key={l.location_id} value={l.location_id}>
-                {l.location_name}
-              </option>
-            ))}
-          </select>
-          <Icon
-            name="chevronDown"
-            size={16}
-            className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted"
-          />
-        </span>
-      </label>
-
-      {roaming && !locked && (
-        <p role="status" className="mt-2 text-xs text-muted">
-          {moving ? "Menyimpan lokasi…" : "Mode keliling: transaksi berikutnya memakai lokasi yang dipilih."}
-        </p>
+            <Icon name="navigation" size={16} />{" "}
+            {gps.state === "loading" ? "Mencari lokasi…" : "Aktifkan / perbarui GPS"}
+          </button>
+          <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-muted">
+            <span className={`size-1.5 rounded-full ${dot}`} /> {gpsText}
+          </p>
+          <p className="mt-2 text-[11px] font-medium text-muted">
+            Saat shift aktif, koordinat dibagikan ke peta pelanggan secara otomatis.
+          </p>
+        </>
       )}
-      {locked && (
-        <p className="mt-2 text-[11px] font-medium text-muted">
-          Lokasi dikunci selama shift berjalan. Posisi GPS dikirim otomatis ke
-          peta pelanggan; biarkan layar tetap menyala dan halaman ini terbuka.
-          Selesaikan shift untuk pindah titik.
-        </p>
-      )}
-
-      <button
-        type="button"
-        onClick={onUpdateGps}
-        disabled={gps.state === "loading"}
-        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-amber/30 bg-amber-soft text-sm font-bold text-amber-deep transition active:scale-[.99] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-amber"
-      >
-        <Icon name="navigation" size={16} />{" "}
-        {gps.state === "loading" ? "Mencari lokasi…" : "Update GPS Browser"}
-      </button>
-      <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-muted">
-        <span className={`size-1.5 rounded-full ${dot}`} /> {gpsText}
-      </p>
     </section>
   );
 }

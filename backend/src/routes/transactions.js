@@ -4,7 +4,7 @@ import { env } from "../config/env.js";
 import { query, withTransaction, retryOnConflict } from "../db/pool.js";
 import { now } from "../lib/clock.js";
 import { httpError } from "../lib/httpError.js";
-import { parseBody, oneOf, optOneOf, text } from "../lib/validate.js";
+import { parseBody, oneOf, optOneOf } from "../lib/validate.js";
 import {
   wibParts,
   closingInfo,
@@ -35,7 +35,6 @@ const PAYMENTS = ["Tunai", "QRIS"];
 
 const createSchema = z.object({
   mode: optOneOf("Mode", ["satuan", "batch"]),
-  location_id: text("Lokasi berjualan", 10),
   payment_method: oneOf("Metode pembayaran", PAYMENTS),
 });
 
@@ -183,14 +182,6 @@ router.post("/", async (req, res, next) => {
             "Mulai shift dulu sebelum mencatat transaksi.",
           );
         }
-        if (body.location_id !== shift.location_id) {
-          throw httpError(
-            409,
-            "LOCATION_MISMATCH",
-            "Lokasi berbeda dengan shift yang sedang berjalan. Selesaikan shift untuk pindah lokasi.",
-          );
-        }
-
         const lines = planNewLines(items, await loadMenu(q));
         const last = await q(
           `SELECT transaction_id FROM transactions
