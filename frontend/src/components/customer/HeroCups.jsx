@@ -3,7 +3,7 @@ import CupArt from "./CupArt.jsx";
 import BrandMark from "../BrandMark.jsx";
 
 // Menu yang diutamakan tampil di samping judul. Kalau tidak ada / habis, diganti cup lain.
-const FAVORITES = ["MNU-02", "MNU-08", "MNU-09"]; // kiri, tengah, kanan
+const FAVORITES = ["MNU-06", "MNU-08", "MNU-09"]; // kiri, tengah, kanan
 
 const SLOTS = [
   "left-0 top-[16%] z-0 -rotate-12",

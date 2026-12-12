@@ -299,24 +299,18 @@ h3,
       rgba(230, 126, 34, 0.15),
       transparent 70%
     ),
-    linear-gradient(180deg, #f3e1c9 0%, #efd9bc 50%, #f3e1c9 100%);
-  /* Masker memudarkan tepi atas & bawah sehingga tidak ada garis pembatas */
-  -webkit-mask-image: linear-gradient(
-    180deg,
-    transparent 0%,
-    #000 18%,
-    #000 82%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    180deg,
-    transparent 0%,
-    #000 18%,
-    #000 82%,
-    transparent 100%
-  );
+    linear-gradient(180deg, #f3e1c9 0%, #efd9bc 35%, #fbf3e7 100%);
+  /* Masker hanya memudarkan tepi atas. Bagian bawah dibiarkan penuh (#fbf3e7, hampir putih krem) supaya
+     nyambung ke .menu-band-lanjut di bawahnya, lalu terus sampai footer. */
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 18%);
   transform: translate3d(0, calc((1 - var(--p)) * 36px), 0);
   will-change: opacity, transform;
+}
+/* Lanjutan latar hangat untuk "Tiga langkah" → footer. Warna atas (#fbf3e7) = warna bawah .menu-band,
+   warna bawah = warna latar footer (#f9efe0) di CustomerLayout. Dibuat terang agar teks nyaman dibaca. */
+.menu-band-lanjut {
+  background: linear-gradient(180deg, #fbf3e7 0%, #fcf7ef 50%, #f9efe0 100%);
 }
 @media (prefers-reduced-motion: reduce) {
   .menu-band {
