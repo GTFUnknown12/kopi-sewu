@@ -111,6 +111,23 @@ CREATE TABLE IF NOT EXISTS transactions (
     order_type            VARCHAR(15) NOT NULL DEFAULT 'reguler' CHECK (order_type IN ('reguler', 'bulk_order'))
 );
 
+-- 7a. Outbox sinkronisasi transaksi ke spreadsheet utama.
+-- Tidak memakai FK agar event penghapusan transaksi tetap dapat dikirim.
+CREATE TABLE IF NOT EXISTS transaction_spreadsheet_sync (
+    transaction_id VARCHAR(15) PRIMARY KEY,
+    version        BIGINT NOT NULL DEFAULT 1,
+    synced_version BIGINT NOT NULL DEFAULT 0,
+    attempts       INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    locked_until   TIMESTAMP WITH TIME ZONE,
+    lock_token     VARCHAR(36),
+    last_error     TEXT,
+    last_synced_at TIMESTAMP WITH TIME ZONE,
+    updated_at     TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    CHECK (version >= 1),
+    CHECK (synced_version >= 0)
+);
+
 -- 8. Riwayat Obrolan Chatbot Asisten Admin (Gen AI + Log Inferensi)
 CREATE TABLE IF NOT EXISTS ai_chat_logs (
     chat_id           SERIAL PRIMARY KEY,
@@ -131,6 +148,8 @@ CREATE INDEX IF NOT EXISTS idx_tx_timestamp     ON transactions(transaction_time
 CREATE INDEX IF NOT EXISTS idx_tx_shift_id      ON transactions(shift_id);
 CREATE INDEX IF NOT EXISTS idx_tx_cart_loc      ON transactions(cart_id, location_id);
 CREATE INDEX IF NOT EXISTS idx_tx_menu_id       ON transactions(menu_id);
+CREATE INDEX IF NOT EXISTS idx_tx_sheet_pending ON transaction_spreadsheet_sync(next_attempt_at, updated_at)
+    WHERE version > synced_version;
 CREATE INDEX IF NOT EXISTS idx_shifts_date      ON shifts(shift_date, cart_id);
 CREATE INDEX IF NOT EXISTS idx_chat_session     ON ai_chat_logs(session_id, created_at);
 

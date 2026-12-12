@@ -119,6 +119,8 @@ export default function Dashboard() {
   const fleet = useApi(EP.fleet);
   useAutoReload(fleet.reload, 20000); // posisi GPS staf berubah terus
   const tx = useApi(EP.recentTx(8));
+  const spreadsheet = useApi(EP.spreadsheet);
+  useAutoReload(spreadsheet.reload, 30000);
 
   const hourly = useMemo(() => {
     if (!peak.data) return [];
@@ -748,14 +750,57 @@ export default function Dashboard() {
           action={
             <div className="flex flex-wrap items-center gap-2">
               <button
+                type="button"
                 onClick={() =>
                   downloadCsv("transaksi-terbaru.csv", TX_COLUMNS, txRows)
                 }
                 disabled={!txRows.length}
                 className={btnGhost}
               >
-                <Icon name="download" size={14} /> Ekspor CSV
+                <Icon name="download" size={14} /> Unduh CSV
               </button>
+              {spreadsheet.data?.url ? (
+                <a
+                  href={spreadsheet.data.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={btnGhost}
+                >
+                  <Icon name="external" size={14} /> Spreadsheet utama
+                </a>
+              ) : (
+                <button type="button" disabled className={btnGhost}>
+                  <Icon name="external" size={14} /> Spreadsheet belum disetel
+                </button>
+              )}
+              <span
+                role={
+                  spreadsheet.error || spreadsheet.data?.last_error
+                    ? "alert"
+                    : "status"
+                }
+                aria-live="polite"
+                title={
+                  spreadsheet.data?.last_error ||
+                  spreadsheet.error ||
+                  undefined
+                }
+                className={`max-w-56 truncate text-xs ${
+                  spreadsheet.error || spreadsheet.data?.last_error
+                    ? "text-red"
+                    : "text-muted"
+                }`}
+              >
+                {spreadsheet.error
+                  ? "Status spreadsheet tidak tersedia"
+                  : spreadsheet.data?.last_error
+                    ? `Sinkronisasi gagal: ${spreadsheet.data.last_error}`
+                  : !spreadsheet.data?.sync_enabled
+                    ? "Sinkronisasi belum dikonfigurasi"
+                    : spreadsheet.data.pending_count > 0
+                      ? `${num(spreadsheet.data.pending_count)} transaksi menunggu sinkronisasi`
+                      : "Semua transaksi tersinkron"}
+              </span>
               <Link to="/admin/transaksi" className={btnGhost}>
                 Lihat semua
               </Link>

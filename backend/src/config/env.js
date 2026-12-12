@@ -19,4 +19,10 @@ export const env = {
   staffClosingTime: process.env.STAFF_CLOSING_TIME ?? "22:00",
   aiServiceUrl: process.env.AI_SERVICE_URL ?? "http://localhost:8000",
   aiTimeoutMs: Number(process.env.AI_SERVICE_TIMEOUT_MS ?? 15000),
+  spreadsheetUrl: process.env.SPREADSHEET_URL ?? "",
+  spreadsheetWebhookUrl: process.env.SPREADSHEET_WEBHOOK_URL ?? "",
+  spreadsheetWebhookToken: process.env.SPREADSHEET_WEBHOOK_TOKEN ?? "",
+  spreadsheetSyncIntervalMs: Number(
+    process.env.SPREADSHEET_SYNC_INTERVAL_MS ?? 10000,
+  ),
 };

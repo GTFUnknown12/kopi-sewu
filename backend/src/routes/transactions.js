@@ -22,6 +22,7 @@ import {
   closeStaleShifts,
   findActiveShift,
 } from "../lib/shiftQueries.js";
+import { queueSpreadsheetSync } from "../lib/spreadsheetSync.js";
 
 // Transaksi harian staf. Semua rute butuh token role staff dan HANYA menyentuh gerobak
 // milik staf itu (assigned_cart_id dari DB).
@@ -217,6 +218,7 @@ router.post("/", async (req, res, next) => {
               l.order_type,
             ],
           );
+          await queueSpreadsheetSync(q, id);
           ids.push(id);
         }
         return {
@@ -333,6 +335,7 @@ router.patch("/:id", async (req, res, next) => {
         before: snapshot(tx),
         after: snapshot(nx),
       });
+      await queueSpreadsheetSync(q, tx.transaction_id);
       return { changed: true, row: present({ ...tx, ...nx }, w) };
     });
     res.json(out);
@@ -357,6 +360,7 @@ router.delete("/:id", async (req, res, next) => {
         before: snapshot(tx),
         after: null,
       });
+      await queueSpreadsheetSync(q, tx.transaction_id);
       return { transaction_id: tx.transaction_id, deleted: true };
     });
     res.json(out);

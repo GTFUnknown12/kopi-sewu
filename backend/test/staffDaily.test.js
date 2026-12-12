@@ -36,6 +36,11 @@ before(async () => {
       transaction_timestamp varchar(30) NOT NULL, cart_id varchar(10) NOT NULL, location_id varchar(10) NOT NULL, menu_id varchar(10) NOT NULL,
       menu_name varchar(60) NOT NULL, category varchar(20) NOT NULL, unit_type varchar(10) NOT NULL, qty integer NOT NULL, unit_price integer NOT NULL,
       total_price integer NOT NULL, hpp_asumsi_total integer NOT NULL, payment_method varchar(20) NOT NULL, order_type varchar(15) NOT NULL DEFAULT 'reguler');
+    CREATE TABLE transaction_spreadsheet_sync (
+      transaction_id varchar(15) PRIMARY KEY, version bigint NOT NULL DEFAULT 1, synced_version bigint NOT NULL DEFAULT 0,
+      attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(),
+      locked_until timestamptz, lock_token varchar(36), last_error text, last_synced_at timestamptz,
+      updated_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE transaction_audit_log (audit_id serial PRIMARY KEY, transaction_id varchar(15) NOT NULL, shift_id varchar(20), action varchar(10) NOT NULL,
       actor_user_id varchar(15), before_data jsonb, after_data jsonb, created_at timestamptz NOT NULL DEFAULT now());
     INSERT INTO locations VALUES ('LOC-01','Outlet','Tiban',1.1,103.9), ('LOC-02','Tiban Centre','Tiban',1.12,103.95);
@@ -91,6 +96,7 @@ test("akses: tanpa token 401, admin ditolak 403 di rute staf, menu bisa dibaca a
   assert.equal((await fetch(`${base}/transactions`)).status, 401);
   assert.equal((await call("GET", "/transactions", admin)).status, 403);
   assert.equal((await call("GET", "/shifts/current", admin)).status, 403);
+  assert.equal((await call("GET", "/admin/spreadsheet", rani)).status, 403);
   assert.equal((await call("GET", "/menu", admin)).status, 200);
   const locations = await call("GET", "/locations", rani);
   assert.equal(locations.status, 200);
@@ -141,6 +147,25 @@ test("alur penuh: mulai shift, catat, ubah, hapus (audit), lalu selesai shift me
   assert.equal(c.status, 201);
   assert.deepEqual(c.body.transaction_ids, ["TRX-000001", "TRX-000002"]);
   assert.equal(c.body.total_price, 45000);
+  assert.deepEqual(
+    db.public
+      .many(
+        "SELECT transaction_id, version, synced_version FROM transaction_spreadsheet_sync ORDER BY transaction_id",
+      )
+      .map((row) => [
+        row.transaction_id,
+        Number(row.version),
+        Number(row.synced_version),
+      ]),
+    [
+      ["TRX-000001", 1, 0],
+      ["TRX-000002", 1, 0],
+    ],
+  );
+  const spreadsheet = await call("GET", "/admin/spreadsheet", admin);
+  assert.equal(spreadsheet.status, 200);
+  assert.equal(spreadsheet.body.pending_count, 2);
+  assert.equal(typeof spreadsheet.body.sync_enabled, "boolean");
 
   let day = (await call("GET", "/transactions", rani)).body;
   assert.equal(day.rows.length, 2);
@@ -151,12 +176,28 @@ test("alur penuh: mulai shift, catat, ubah, hapus (audit), lalu selesai shift me
   assert.equal(p.status, 200);
   assert.equal(p.body.row.total_price, 45000);
   assert.equal(
+    Number(
+      db.public.one(
+        "SELECT version FROM transaction_spreadsheet_sync WHERE transaction_id = 'TRX-000001'",
+      ).version,
+    ),
+    2,
+  );
+  assert.equal(
     (await call("PATCH", "/transactions/TRX-000001", budi, { qty: 1 })).status,
     404,
   );
 
   const d = await call("DELETE", "/transactions/TRX-000002", rani);
   assert.equal(d.status, 200);
+  assert.equal(
+    Number(
+      db.public.one(
+        "SELECT version FROM transaction_spreadsheet_sync WHERE transaction_id = 'TRX-000002'",
+      ).version,
+    ),
+    2,
+  );
 
   const en = await call("POST", "/shifts/end", rani, {
     cup_sisa: 47,
