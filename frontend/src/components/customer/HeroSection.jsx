@@ -214,7 +214,7 @@ export default function HeroSection({
                 <HeroCups
                   menus={menus}
                   onSelectMenu={onSelectMenu}
-                  className="hidden aspect-[4/5] md:block md:w-48 lg:w-32 xl:w-32"
+                  className="hidden aspect-[4/5] md:block md:w-48 lg:hidden"
                 />
               </div>
 

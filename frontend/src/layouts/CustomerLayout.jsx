@@ -34,8 +34,8 @@ export default function CustomerLayout({
                   </span>
                 </div>
                 <p className="mt-3 max-w-xs text-sm leading-relaxed text-espresso-muted">
-                  Setiap cup, cerita baru. Kopi keliling Kota Batam — lokasi
-                  diperbarui langsung oleh barista.
+                  Setiap cup, cerita baru. Kopi keliling Kota Batam lokasi
+                  diperbarui langsung oleh rider.
                 </p>
               </div>
               <div>

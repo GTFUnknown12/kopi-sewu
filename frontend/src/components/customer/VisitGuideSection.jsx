@@ -65,7 +65,7 @@ export default function VisitGuideSection() {
                 Gerobak mana yang buka?
               </h3>
               <p className="mt-1 text-sm leading-relaxed text-espresso-muted">
-                Lihat posisi gerobak terdekat di peta, langsung dari barista.
+                Lihat posisi gerobak terdekat di peta, langsung dari rider.
               </p>
             </div>
           </div>
