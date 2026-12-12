@@ -258,7 +258,7 @@ export default function HeroSection({
           <div className="bg-gradient-espresso relative isolate flex flex-1 flex-col justify-center gap-6 overflow-hidden rounded-[2rem] p-5 max-md:gap-4 max-md:py-4 text-cream shadow-float xs:p-6 sm:p-10 md:overflow-visible md:bg-none md:pt-2 md:shadow-none lg:contents">
             <Glow className="md:hidden" />
 
-            <h2 className="text-center text-2xl text-cream md:hidden">
+            <h2 className="text-gradient-amber mx-auto w-fit text-center text-[1.75rem] leading-tight tracking-tight md:hidden">
               Racikan favorit
             </h2>
 

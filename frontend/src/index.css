@@ -275,11 +275,15 @@ h3,
 @media (prefers-reduced-motion: reduce) {
   .stage-parallax,
   .stage-cup,
-  .stage-img,
   .stage-arch-back,
   .stage-chip {
     transform: none;
     opacity: 1;
+  }
+  /* .stage-img sengaja TIDAK dipaksa opacity:1 — opacity-nya diatur class Tailwind (aktif=100, berikutnya=0).
+     Kalau dipaksa, foto "berikutnya" ikut tampil di atas foto aktif dan saling ditumpuk. */
+  .stage-img {
+    transform: none;
   }
 }
 
@@ -354,11 +358,15 @@ h3,
 @media (max-width: 47.99rem) {
   .stage-parallax,
   .stage-cup,
-  .stage-img,
   .stage-arch-back,
   .stage-chip {
     transform: none;
     opacity: 1;
+  }
+  /* .stage-img sengaja TIDAK dipaksa opacity:1 — opacity-nya diatur class Tailwind (aktif=100, berikutnya=0).
+     Kalau dipaksa, foto "berikutnya" ikut tampil di atas foto aktif dan saling ditumpuk. */
+  .stage-img {
+    transform: none;
   }
 }
 /* HP pendek: rapatkan jarak supaya seluruh layar utama tetap muat */
