@@ -10,6 +10,10 @@ import {
 } from "../lib/filters.js";
 import { driveImageUrl } from "./menu.js";
 import { publish } from "../lib/cartHub.js";
+import {
+  isSpreadsheetSyncConfigured,
+  spreadsheetLink,
+} from "../lib/spreadsheetSync.js";
 
 // Operasional admin (semua khusus role admin; middleware dipasang di routes/index.js).
 //   GET   /admin/fleet?date=YYYY-MM-DD          status armada + performa hari itu (default: hari ini WIB)
@@ -17,6 +21,7 @@ import { publish } from "../lib/cartHub.js";
 //   GET   /admin/transactions                   log transaksi (filter + paginasi)
 //   GET   /admin/transactions/recent            transaksi terbaru
 //   GET   /admin/transactions/export            CSV sesuai filter
+//   GET   /admin/spreadsheet                    tautan utama + status sinkronisasi
 //   GET   /admin/transactions/audit             riwayat ubah/hapus transaksi oleh staf
 //   GET   /admin/transactions/compare           perbandingan cepat bulan terpilih vs bulan sebelumnya
 //   GET   /admin/menu                           katalog + performa penjualan
@@ -298,6 +303,33 @@ router.get("/transactions/recent", async (req, res, next) => {
         status:
           r.payment_method === "Tidak Diketahui" ? "perlu_dicek" : "tersimpan",
       })),
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get("/spreadsheet", async (_req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT COUNT(*) FILTER (WHERE version > synced_version)::int AS pending_count,
+              COUNT(*) FILTER (
+                WHERE version > synced_version AND last_error IS NOT NULL
+              )::int AS failed_count,
+              MAX(last_synced_at) AS last_synced_at,
+              (
+                SELECT last_error
+                  FROM transaction_spreadsheet_sync
+                 WHERE version > synced_version AND last_error IS NOT NULL
+                 ORDER BY updated_at DESC
+                 LIMIT 1
+              ) AS last_error
+         FROM transaction_spreadsheet_sync`,
+    );
+    res.json({
+      url: spreadsheetLink(),
+      sync_enabled: isSpreadsheetSyncConfigured(),
+      ...rows[0],
     });
   } catch (e) {
     next(e);

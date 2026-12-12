@@ -1,5 +1,6 @@
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
+import { startSpreadsheetSync } from "./lib/spreadsheetSync.js";
 
 if (env.jwtSecret && env.jwtSecret.length < 32) {
   console.warn(
@@ -24,4 +25,5 @@ createApp().listen(env.port, (error) => {
   console.log(
     `[karsa-backend] http://localhost:${env.port}/api/v1/health (mock=${env.useMockData})`,
   );
+  startSpreadsheetSync();
 });

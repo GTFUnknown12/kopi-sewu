@@ -86,3 +86,11 @@ Tanggal pemeriksaan: 11 Desember 2026
 - Verifikasi otomatis: `backend/test/publicCarts.test.js` dan `backend/test/staffDaily.test.js` lulus 13/13; `frontend/test/adminMap.test.js` lulus 3/3; pemeriksaan sintaks backend dan `git diff --check` berhasil.
 - Suite backend penuh: 42 lulus, 6 gagal, 8 dilewati dari 56 tes. Keenam kegagalan tetap berada di `ai.test.js` karena `pg-mem` tidak mendukung `decimal(5,4)` pada fixture `ai_chat_logs`; tes regresi lokasi/shift lulus.
 - Batas verifikasi: ini membuktikan alur backend dengan `pg-mem` dan prioritas koordinat di helper peta admin, bukan GPS perangkat nyata. Setelah backend diperbarui/restart, staf dengan shift aktif akan mengirim heartbeat berikutnya tanpa perlu memuat ulang halaman; bila koordinat sempat terhapus oleh versi lama, heartbeat itulah yang mengisinya kembali.
+
+## Implementasi Spreadsheet Utama — 12 Desember 2026
+
+- Tombol ekspor CSV pada kartu transaksi terbaru dashboard tetap tersedia dan berdampingan dengan tautan ke satu Google Sheets utama. Dashboard juga menampilkan status antrean dan kesalahan sinkronisasi.
+- Transaksi baru, edit, dan hapus membuat/memperbarui antrean outbox dalam transaksi database yang sama. Worker backend mengirim perubahan ke Apps Script dengan retry; migration juga memasukkan transaksi lama untuk catch-up. ID transaksi dan versi mencegah duplikasi saat retry.
+- Integrasi memerlukan penerapan `database/add_transaction_spreadsheet_sync.sql`, URL spreadsheet, URL deployment Apps Script, dan token bersama. URL dan token aktual belum diberikan/dikonfigurasi, sehingga penulisan ke Google Sheets live dan tautan tombol belum dapat diverifikasi.
+- Panduan konfigurasi dan Apps Script ada di `docs/INTEGRASI_GOOGLE_SHEETS.md` serta `docs/google-sheets-webhook.gs`.
+- Verifikasi otomatis: alur staff/outbox dan endpoint admin lulus 7/7; tes frontend lulus 3/3; build produksi berhasil. Peringatan ukuran chunk besar dan dynamic import masih muncul seperti sebelumnya.

@@ -51,6 +51,7 @@ export default function Transactions() {
     return p.toString();
   };
   const res = useApi(`${EP.transactions}?${params({ page, limit: 25 })}`);
+  const spreadsheet = useApi(EP.spreadsheet);
   const set = (k) => (e) => {
     setFlt((f) => ({ ...f, [k]: e.target.value }));
     setPage(1);
@@ -105,7 +106,8 @@ export default function Transactions() {
         </p>
         <p>
           <b>Omzet</b> = total uang yang masuk dari penjualan. <b>Ekspor CSV</b>{" "}
-          = unduh daftar ke file yang bisa dibuka di Excel.
+          = unduh daftar sesuai filter. <b>Spreadsheet utama</b> membuka arsip
+          transaksi bersama.
         </p>
         <p>
           Label <b>Diubah</b> berarti kasir pernah mengoreksi transaksi itu. Di
@@ -270,14 +272,31 @@ export default function Transactions() {
             title="Daftar transaksi"
             subtitle={`Halaman ${d.pagination.page} dari ${num(d.pagination.pages)}`}
             action={
-              <button
-                className={btnGhost}
-                onClick={exportCsv}
-                disabled={exporting || !d.summary.total}
-              >
-                <Icon name="download" size={14} />{" "}
-                {exporting ? "Menyiapkan…" : "Ekspor CSV"}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={btnGhost}
+                  onClick={exportCsv}
+                  disabled={exporting || !d.summary.total}
+                >
+                  <Icon name="download" size={14} />{" "}
+                  {exporting ? "Menyiapkan…" : "Ekspor CSV"}
+                </button>
+                {spreadsheet.data?.url ? (
+                  <a
+                    href={spreadsheet.data.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={btnGhost}
+                  >
+                    <Icon name="external" size={14} /> Spreadsheet utama
+                  </a>
+                ) : (
+                  <button type="button" disabled className={btnGhost}>
+                    <Icon name="external" size={14} /> Spreadsheet belum disetel
+                  </button>
+                )}
+              </div>
             }
           >
             {exportErr && (

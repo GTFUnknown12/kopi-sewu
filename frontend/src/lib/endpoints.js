@@ -19,6 +19,7 @@ export const EP = {
   stockAdvice: "/dashboard/stock-advice",
   // Operasional admin (DB)
   fleet: "/admin/fleet",
+  spreadsheet: "/admin/spreadsheet",
   cartAuth: (cartId) => `/admin/carts/${cartId}/authorization`,
   recentTx: (limit = 8) => `/admin/transactions/recent?limit=${limit}`,
   transactions: "/admin/transactions",
@@ -114,6 +115,13 @@ export const REGISTRY = [
     EP.fleet,
     "Ringkasan, Gerobak & Staf",
     "carts, users, shifts, transactions",
+  ),
+  live(
+    "spreadsheet",
+    "GET",
+    EP.spreadsheet,
+    "Ringkasan: tautan dan sinkronisasi Google Sheets",
+    "transaction_spreadsheet_sync",
   ),
   live(
     "cartAuth",
