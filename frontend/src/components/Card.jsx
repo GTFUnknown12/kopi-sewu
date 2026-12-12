@@ -1,13 +1,17 @@
+import Reveal from "./Reveal.jsx";
+
 export default function Card({
   title,
   subtitle,
   action,
   children,
   className = "",
+  reveal = true,
+  revealDelay = 0,
 }) {
-  return (
+  const card = (
     <section
-      className={`rounded-2xl bg-white p-4 shadow-card sm:p-5 ${className}`}
+      className={`min-w-0 rounded-2xl bg-white p-4 shadow-card sm:p-5 ${className}`}
     >
       {(title || action) && (
         <header className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
@@ -26,5 +30,13 @@ export default function Card({
       )}
       {children}
     </section>
+  );
+
+  return reveal ? (
+    <Reveal repeat delay={revealDelay} className="min-w-0">
+      {card}
+    </Reveal>
+  ) : (
+    card
   );
 }

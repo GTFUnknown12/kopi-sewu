@@ -3,7 +3,7 @@ import { api } from "../../lib/api.js";
 import { EP } from "../../lib/endpoints.js";
 import Switch from "../Switch.jsx";
 
-// Izin gerobak tampil di peta publik (carts.is_authorized). Mencabut izin juga mematikan status aktif gerobak.
+// Sakelar ini hanya mengatur apakah gerobak terlihat di peta publik.
 // Perubahan disimpan ke DB (PATCH /admin/carts/:cart_id/authorization); bila gagal, saklar dikembalikan.
 export default function CartAuthToggle({ cartId, name, initial, onChanged }) {
   const [on, setOn] = useState(Boolean(initial));
@@ -32,7 +32,7 @@ export default function CartAuthToggle({ cartId, name, initial, onChanged }) {
         role={err ? "alert" : undefined}
         className={`text-xs ${err ? "text-red" : on ? "text-emerald" : "text-muted"}`}
       >
-        {err || (on ? "Diizinkan" : "Diblokir")}
+        {err || (on ? "Tampil di peta" : "Disembunyikan dari peta")}
       </span>
       <Switch
         on={on}

@@ -2,6 +2,22 @@ import pg from "pg";
 import { env } from "../config/env.js";
 
 let pool = null;
+const reportedErrors = new WeakSet();
+
+function reportPoolError(error) {
+  if (error && typeof error === "object") {
+    if (reportedErrors.has(error)) return;
+    reportedErrors.add(error);
+  }
+  console.error(`[database] Kesalahan koneksi pool: ${error.message}`);
+}
+
+function attachPoolErrorHandlers(target) {
+  target?.on?.("error", reportPoolError);
+  target?.on?.("connect", (client) => {
+    client.on("error", reportPoolError);
+  });
+}
 
 /** Lazy: pool baru dibuat saat pertama dipakai, sehingga mode mock jalan tanpa DB. */
 export function getPool() {
@@ -12,6 +28,7 @@ export function getPool() {
       ssl: env.databaseSsl ? { rejectUnauthorized: false } : false,
       max: 10,
     });
+    attachPoolErrorHandlers(pool);
   }
   return pool;
 }
@@ -19,6 +36,7 @@ export function getPool() {
 /** Hanya untuk pengujian otomatis (mengganti pool dengan DB in-memory). */
 export function setPool(p) {
   pool = p;
+  attachPoolErrorHandlers(pool);
 }
 
 export const query = (text, params) => getPool().query(text, params);
@@ -29,6 +47,11 @@ export const query = (text, params) => getPool().query(text, params);
  */
 export async function withTransaction(fn) {
   const client = await getPool().connect();
+  let connectionError = null;
+  const onClientError = (error) => {
+    connectionError = error;
+  };
+  client.on("error", onClientError);
   try {
     await client.query("BEGIN");
     const result = await fn((text, params) => client.query(text, params));
@@ -42,7 +65,8 @@ export async function withTransaction(fn) {
     }
     throw e;
   } finally {
-    client.release();
+    client.removeListener("error", onClientError);
+    client.release(connectionError ?? undefined);
   }
 }
 

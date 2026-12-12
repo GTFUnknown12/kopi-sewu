@@ -10,33 +10,43 @@ process.env.USE_MOCK_DATA = "true";
 process.env.NODE_ENV = "test";
 process.env.STAFF_CLOSING_TIME = "22:00";
 
-let server, base, rani, budi, admin, setClock;
+let server, base, rani, budi, admin, setClock, db;
 const at = (wib) => setClock(() => new Date(`${wib.replace(" ", "T")}+07:00`));
 
 before(async () => {
   const { setPool } = await import("../src/db/pool.js");
   ({ setClock } = await import("../src/lib/clock.js"));
   const { createApp } = await import("../src/app.js");
-  const db = newDb();
+  db = newDb();
   db.public.none(`
-    CREATE TABLE locations (location_id varchar(10) PRIMARY KEY, location_name varchar(80) NOT NULL, area varchar(60) NOT NULL);
-    CREATE TABLE carts (cart_id varchar(10) PRIMARY KEY, cart_name varchar(50) NOT NULL, default_mode varchar(15) NOT NULL,
-      cup_capacity integer NOT NULL, is_active boolean NOT NULL DEFAULT false, current_location_id varchar(10), last_updated_at timestamptz);
+    CREATE TABLE locations (location_id varchar(10) PRIMARY KEY, location_name varchar(80) NOT NULL, area varchar(60) NOT NULL,
+      latitude numeric NOT NULL, longitude numeric NOT NULL);
+    CREATE TABLE carts (cart_id varchar(10) PRIMARY KEY, cart_name varchar(50) NOT NULL, unit_type varchar(25) NOT NULL,
+      staff_alias varchar(30), home_location_id varchar(10), default_mode varchar(15) NOT NULL, cup_capacity integer NOT NULL,
+      is_authorized boolean NOT NULL DEFAULT true, is_active boolean NOT NULL DEFAULT false, current_location_id varchar(10),
+      current_latitude numeric, current_longitude numeric, last_updated_at timestamptz);
     CREATE TABLE users (user_id varchar(15) PRIMARY KEY, full_name varchar(80) NOT NULL, username varchar(40) UNIQUE NOT NULL,
       password_hash text NOT NULL, role varchar(15) NOT NULL, assigned_cart_id varchar(10), is_account_active boolean NOT NULL DEFAULT true);
     CREATE TABLE menu (menu_id varchar(10) PRIMARY KEY, category varchar(20) NOT NULL, menu_name varchar(60) NOT NULL, unit_type varchar(10) NOT NULL,
       price integer NOT NULL, hpp_asumsi integer NOT NULL, image_gdrive_url text, is_available boolean NOT NULL DEFAULT true);
-    CREATE TABLE shifts (shift_id varchar(20) PRIMARY KEY, shift_date date NOT NULL, cart_id varchar(10) NOT NULL, staff_user_id varchar(15),
-      location_id varchar(10) NOT NULL, mode_operasi varchar(15) NOT NULL, start_time timestamp NOT NULL, end_time timestamp, weather varchar(15),
+    CREATE TABLE shifts (shift_id varchar(20) PRIMARY KEY, shift_date varchar(10) NOT NULL, cart_id varchar(10) NOT NULL, staff_user_id varchar(15),
+      location_id varchar(10) NOT NULL, mode_operasi varchar(15) NOT NULL, start_time varchar(30) NOT NULL, end_time varchar(30), weather varchar(15),
       cup_dibawa integer NOT NULL, cup_sisa integer, botol_dibawa integer DEFAULT 0, botol_sisa integer, setoran_tunai_fisik integer, mutasi_qris_aktual integer, status varchar(15) NOT NULL DEFAULT 'aktif');
     CREATE TABLE transactions (transaction_id varchar(15) PRIMARY KEY, shift_id varchar(20) NOT NULL, staff_user_id varchar(15),
-      transaction_timestamp timestamp NOT NULL, cart_id varchar(10) NOT NULL, location_id varchar(10) NOT NULL, menu_id varchar(10) NOT NULL,
+      transaction_timestamp varchar(30) NOT NULL, cart_id varchar(10) NOT NULL, location_id varchar(10) NOT NULL, menu_id varchar(10) NOT NULL,
       menu_name varchar(60) NOT NULL, category varchar(20) NOT NULL, unit_type varchar(10) NOT NULL, qty integer NOT NULL, unit_price integer NOT NULL,
       total_price integer NOT NULL, hpp_asumsi_total integer NOT NULL, payment_method varchar(20) NOT NULL, order_type varchar(15) NOT NULL DEFAULT 'reguler');
+    CREATE TABLE transaction_spreadsheet_sync (
+      transaction_id varchar(15) PRIMARY KEY, version bigint NOT NULL DEFAULT 1, synced_version bigint NOT NULL DEFAULT 0,
+      attempts integer NOT NULL DEFAULT 0, next_attempt_at timestamptz NOT NULL DEFAULT now(),
+      locked_until timestamptz, lock_token varchar(36), last_error text, last_synced_at timestamptz,
+      updated_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE transaction_audit_log (audit_id serial PRIMARY KEY, transaction_id varchar(15) NOT NULL, shift_id varchar(20), action varchar(10) NOT NULL,
       actor_user_id varchar(15), before_data jsonb, after_data jsonb, created_at timestamptz NOT NULL DEFAULT now());
-    INSERT INTO locations VALUES ('LOC-01','Outlet','Tiban'), ('LOC-02','Tiban Centre','Tiban');
-    INSERT INTO carts (cart_id, cart_name, default_mode, cup_capacity) VALUES ('CRT-00','Outlet','tetap',120), ('CRT-01','Gerobak 01','mangkal',80);
+    INSERT INTO locations VALUES ('LOC-01','Outlet','Tiban',1.1,103.9), ('LOC-02','Tiban Centre','Tiban',1.12,103.95);
+    INSERT INTO carts (cart_id, cart_name, unit_type, home_location_id, default_mode, cup_capacity) VALUES
+      ('CRT-00','Outlet','outlet_tetap','LOC-01','tetap',120),
+      ('CRT-01','Gerobak 01','gerobak_keliling','LOC-02','mangkal',80);
     INSERT INTO menu VALUES ('MNU-02','Kopi','Kopi Susu','cup',15000,6800,NULL,true), ('MNU-03','Kopi','Americano','cup',15000,6000,NULL,true);`);
   const h = await bcrypt.hash("rahasia123", 4);
   db.public.none(`INSERT INTO users VALUES
@@ -77,7 +87,6 @@ const call = (method, p, token, body) =>
 
 const item = (qty = 2, menu_id = "MNU-02") => ({ menu_id, qty });
 const sale = (extra = {}) => ({
-  location_id: "LOC-02",
   payment_method: "Tunai",
   items: [item()],
   ...extra,
@@ -87,7 +96,11 @@ test("akses: tanpa token 401, admin ditolak 403 di rute staf, menu bisa dibaca a
   assert.equal((await fetch(`${base}/transactions`)).status, 401);
   assert.equal((await call("GET", "/transactions", admin)).status, 403);
   assert.equal((await call("GET", "/shifts/current", admin)).status, 403);
+  assert.equal((await call("GET", "/admin/spreadsheet", rani)).status, 403);
   assert.equal((await call("GET", "/menu", admin)).status, 200);
+  const locations = await call("GET", "/locations", rani);
+  assert.equal(locations.status, 200);
+  assert.equal(locations.body.locations[0].latitude, 1.1);
 });
 
 test("tanpa shift aktif tidak bisa mencatat transaksi", async () => {
@@ -100,7 +113,6 @@ test("tanpa shift aktif tidak bisa mencatat transaksi", async () => {
 test("alur penuh: mulai shift, catat, ubah, hapus (audit), lalu selesai shift mengunci", async () => {
   at("2026-12-06 08:00:00");
   const s = await call("POST", "/shifts/start", rani, {
-    location_id: "LOC-02",
     cup_dibawa: 50,
   });
   assert.equal(s.status, 201);
@@ -108,7 +120,6 @@ test("alur penuh: mulai shift, catat, ubah, hapus (audit), lalu selesai shift me
   assert.equal(
     (
       await call("POST", "/shifts/start", rani, {
-        location_id: "LOC-02",
         cup_dibawa: 50,
       })
     ).body.error,
@@ -136,6 +147,25 @@ test("alur penuh: mulai shift, catat, ubah, hapus (audit), lalu selesai shift me
   assert.equal(c.status, 201);
   assert.deepEqual(c.body.transaction_ids, ["TRX-000001", "TRX-000002"]);
   assert.equal(c.body.total_price, 45000);
+  assert.deepEqual(
+    db.public
+      .many(
+        "SELECT transaction_id, version, synced_version FROM transaction_spreadsheet_sync ORDER BY transaction_id",
+      )
+      .map((row) => [
+        row.transaction_id,
+        Number(row.version),
+        Number(row.synced_version),
+      ]),
+    [
+      ["TRX-000001", 1, 0],
+      ["TRX-000002", 1, 0],
+    ],
+  );
+  const spreadsheet = await call("GET", "/admin/spreadsheet", admin);
+  assert.equal(spreadsheet.status, 200);
+  assert.equal(spreadsheet.body.pending_count, 2);
+  assert.equal(typeof spreadsheet.body.sync_enabled, "boolean");
 
   let day = (await call("GET", "/transactions", rani)).body;
   assert.equal(day.rows.length, 2);
@@ -146,12 +176,28 @@ test("alur penuh: mulai shift, catat, ubah, hapus (audit), lalu selesai shift me
   assert.equal(p.status, 200);
   assert.equal(p.body.row.total_price, 45000);
   assert.equal(
+    Number(
+      db.public.one(
+        "SELECT version FROM transaction_spreadsheet_sync WHERE transaction_id = 'TRX-000001'",
+      ).version,
+    ),
+    2,
+  );
+  assert.equal(
     (await call("PATCH", "/transactions/TRX-000001", budi, { qty: 1 })).status,
     404,
   );
 
   const d = await call("DELETE", "/transactions/TRX-000002", rani);
   assert.equal(d.status, 200);
+  assert.equal(
+    Number(
+      db.public.one(
+        "SELECT version FROM transaction_spreadsheet_sync WHERE transaction_id = 'TRX-000002'",
+      ).version,
+    ),
+    2,
+  );
 
   const en = await call("POST", "/shifts/end", rani, {
     cup_sisa: 47,
@@ -179,7 +225,6 @@ test("jam closing: tepat 22:00 semua perubahan ditolak walau shift belum ditutup
   assert.equal(
     (
       await call("POST", "/shifts/start", rani, {
-        location_id: "LOC-02",
         cup_dibawa: 30,
       })
     ).status,
@@ -214,7 +259,6 @@ test("hari berikutnya: transaksi kemarin hanya-baca; shift yang lupa ditutup oto
   assert.equal(
     (
       await call("POST", "/shifts/start", budi, {
-        location_id: "LOC-01",
         cup_dibawa: 40,
       })
     ).status,
@@ -224,7 +268,7 @@ test("hari berikutnya: transaksi kemarin hanya-baca; shift yang lupa ditutup oto
     "POST",
     "/transactions",
     budi,
-    sale({ location_id: "LOC-01" }),
+    sale(),
   );
   at("2026-12-07 08:00:00");
   const cur = await call("GET", "/shifts/current", budi);
@@ -242,5 +286,133 @@ test("hari berikutnya: transaksi kemarin hanya-baca; shift yang lupa ditutup oto
   assert.equal(
     (await call("GET", "/transactions?date=bukan-tanggal", budi)).status,
     400,
+  );
+});
+
+test("outlet memakai lokasi dasar, tidak dapat pindah titik atau mengirim GPS", async () => {
+  at("2026-12-08 08:00:00");
+  const started = await call("POST", "/shifts/start", budi, {
+    cup_dibawa: 20,
+    mode_operasi: "keliling",
+  });
+  assert.equal(started.status, 201);
+  assert.equal(started.body.shift.location_id, "LOC-01");
+  assert.equal(started.body.shift.mode_operasi, "tetap");
+
+  const current = await call("GET", "/shifts/current", budi);
+  assert.equal(current.body.cart.unit_type, "outlet_tetap");
+  assert.equal(current.body.cart.home_location_name, "Outlet");
+
+  const move = await call("PATCH", "/shifts/location", budi, {
+    shift_id: started.body.shift.shift_id,
+    location_id: "LOC-02",
+  });
+  assert.equal(move.status, 404);
+
+  const gps = await call("POST", "/shifts/location", budi, {
+    latitude: 1.1,
+    longitude: 103.9,
+    accuracy: 10,
+  });
+  assert.equal(gps.status, 409);
+  assert.equal(gps.body.error, "LOCATION_FIXED");
+
+  const tx = await call(
+    "POST",
+    "/transactions",
+    budi,
+    sale({ location_id: "LOC-02" }),
+  );
+  assert.equal(tx.status, 201);
+  const day = await call("GET", "/transactions", budi);
+  assert.equal(day.body.rows[0].location_id, "LOC-01");
+
+  assert.equal(
+    (await call("POST", "/shifts/end", budi, { cup_sisa: 18 })).status,
+    200,
+  );
+});
+
+test("GPS mengizinkan shift tanpa lokasi dasar; otorisasi admin hanya menyembunyikan gerobak", async () => {
+  at("2026-12-09 08:00:00");
+  db.public.none("UPDATE carts SET home_location_id = NULL WHERE cart_id = 'CRT-01'");
+  const hidden = await call(
+    "PATCH",
+    "/admin/carts/CRT-01/authorization",
+    admin,
+    { allowed: false },
+  );
+  assert.equal(hidden.status, 200);
+
+  const started = await call("POST", "/shifts/start", rani, {
+    cup_dibawa: 20,
+    location_id: "LOC-02",
+    latitude: 1.1,
+    longitude: 103.9,
+  });
+  assert.equal(started.status, 201);
+  assert.equal(started.body.shift.location_id, "LOC-01");
+  assert.equal(hidden.body.cart.is_active, false);
+  const hiddenWhileActive = await call(
+    "PATCH",
+    "/admin/carts/CRT-01/authorization",
+    admin,
+    { allowed: false },
+  );
+  assert.equal(hiddenWhileActive.body.cart.is_active, true);
+
+  // Simulasikan flag yang pernah dimatikan versi lama saat izin peta dicabut.
+  db.public.none(
+    "UPDATE carts SET is_active = FALSE, current_latitude = NULL, current_longitude = NULL WHERE cart_id = 'CRT-01'",
+  );
+  const gps = await call("POST", "/shifts/location", rani, {
+    latitude: 1.1,
+    longitude: 103.9,
+    accuracy: 10,
+  });
+  assert.equal(gps.status, 200);
+  assert.equal(gps.body.accepted, true);
+  const savedLocation = db.public.one(
+    "SELECT current_latitude, current_longitude FROM carts WHERE cart_id = 'CRT-01'",
+  );
+  assert.equal(Number(savedLocation.current_latitude), 1.1);
+  assert.equal(Number(savedLocation.current_longitude), 103.9);
+  const hiddenMap = await call("GET", "/carts/active");
+  assert.ok(
+    ![...hiddenMap.body.carts, ...hiddenMap.body.closed].some(
+      (cart) => cart.cart_id === "CRT-01",
+    ),
+  );
+  const shownAgain = await call(
+    "PATCH",
+    "/admin/carts/CRT-01/authorization",
+    admin,
+    { allowed: true },
+  );
+  assert.equal(shownAgain.body.cart.is_authorized, true);
+  assert.equal(shownAgain.body.cart.is_active, false);
+  const restoredLocation = db.public.one(
+    "SELECT current_latitude, current_longitude FROM carts WHERE cart_id = 'CRT-01'",
+  );
+  assert.equal(Number(restoredLocation.current_latitude), 1.1);
+  assert.equal(Number(restoredLocation.current_longitude), 103.9);
+  const publicMap = await call("GET", "/carts/active");
+  const restoredCart = publicMap.body.carts.find(
+    (cart) => cart.cart_id === "CRT-01",
+  );
+  assert.ok(restoredCart, JSON.stringify(publicMap.body));
+  assert.deepEqual(
+    [
+      restoredCart.status,
+      restoredCart.position_source,
+      restoredCart.lat,
+      restoredCart.lng,
+    ],
+    ["aktif", "gps", 1.1, 103.9],
+  );
+  assert.ok((await call("GET", "/shifts/current", rani)).body.shift);
+  assert.equal(
+    (await call("POST", "/shifts/end", rani, { cup_sisa: 20 })).status,
+    200,
   );
 });

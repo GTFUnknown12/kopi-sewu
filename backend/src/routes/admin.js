@@ -10,6 +10,10 @@ import {
 } from "../lib/filters.js";
 import { driveImageUrl } from "./menu.js";
 import { publish } from "../lib/cartHub.js";
+import {
+  isSpreadsheetSyncConfigured,
+  spreadsheetLink,
+} from "../lib/spreadsheetSync.js";
 
 // Operasional admin (semua khusus role admin; middleware dipasang di routes/index.js).
 //   GET   /admin/fleet?date=YYYY-MM-DD          status armada + performa hari itu (default: hari ini WIB)
@@ -17,6 +21,7 @@ import { publish } from "../lib/cartHub.js";
 //   GET   /admin/transactions                   log transaksi (filter + paginasi)
 //   GET   /admin/transactions/recent            transaksi terbaru
 //   GET   /admin/transactions/export            CSV sesuai filter
+//   GET   /admin/spreadsheet                    tautan utama + status sinkronisasi
 //   GET   /admin/transactions/audit             riwayat ubah/hapus transaksi oleh staf
 //   GET   /admin/transactions/compare           perbandingan cepat bulan terpilih vs bulan sebelumnya
 //   GET   /admin/menu                           katalog + performa penjualan
@@ -74,6 +79,8 @@ router.get("/fleet", async (req, res, next) => {
               to_char(c.last_updated_at AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD"T"HH24:MI:SS') AS last_updated_at,
               hl.location_name AS home_location_name, hl.area AS home_area,
               cl.location_name AS current_location_name, cl.area AS current_area,
+              cl.latitude::float8 AS current_location_latitude,
+              cl.longitude::float8 AS current_location_longitude,
               ol.location_name AS open_location_name, ol.area AS open_area,
               ll.location_name AS last_location_name,
               COALESCE(dt.tx,0) AS tx_today, COALESCE(dt.rev,0) AS revenue_today_idr,
@@ -135,6 +142,8 @@ router.get("/fleet", async (req, res, next) => {
         location_live: Boolean(c.current_location_name ?? c.open_location_name),
         area: c.current_area ?? c.open_area ?? c.home_area,
         home_location_name: c.home_location_name,
+        current_location_latitude: c.current_location_latitude,
+        current_location_longitude: c.current_location_longitude,
         current_latitude: c.current_latitude,
         current_longitude: c.current_longitude,
         last_updated_at: c.last_updated_at,
@@ -183,14 +192,8 @@ router.patch("/carts/:cart_id/authorization", async (req, res, next) => {
       }),
       req.body,
     );
-    // Izin dicabut -> gerobak langsung tidak aktif & koordinat live staf dihapus (privasi).
-    // Izin dinyalakan lagi -> is_active kembali mengikuti shift yang MASIH berjalan: tanpa ini, shift
-    // 'aktif' tetap ada tetapi gerobak hilang dari peta dan staf tidak bisa memulai shift baru.
     const { rows } = await query(
-      `UPDATE carts SET is_authorized = $2,
-              is_active = CASE WHEN $2 THEN EXISTS (SELECT 1 FROM shifts s WHERE s.cart_id = carts.cart_id AND s.status = 'aktif') ELSE FALSE END,
-              current_latitude = CASE WHEN $2 THEN current_latitude ELSE NULL END,
-              current_longitude = CASE WHEN $2 THEN current_longitude ELSE NULL END
+      `UPDATE carts SET is_authorized = $2
         WHERE cart_id = $1 RETURNING cart_id, is_authorized, is_active`,
       [req.params.cart_id, allowed],
     );
@@ -300,6 +303,33 @@ router.get("/transactions/recent", async (req, res, next) => {
         status:
           r.payment_method === "Tidak Diketahui" ? "perlu_dicek" : "tersimpan",
       })),
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
+router.get("/spreadsheet", async (_req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT COUNT(*) FILTER (WHERE version > synced_version)::int AS pending_count,
+              COUNT(*) FILTER (
+                WHERE version > synced_version AND last_error IS NOT NULL
+              )::int AS failed_count,
+              MAX(last_synced_at) AS last_synced_at,
+              (
+                SELECT last_error
+                  FROM transaction_spreadsheet_sync
+                 WHERE version > synced_version AND last_error IS NOT NULL
+                 ORDER BY updated_at DESC
+                 LIMIT 1
+              ) AS last_error
+         FROM transaction_spreadsheet_sync`,
+    );
+    res.json({
+      url: spreadsheetLink(),
+      sync_enabled: isSpreadsheetSyncConfigured(),
+      ...rows[0],
     });
   } catch (e) {
     next(e);

@@ -119,6 +119,8 @@ export default function Dashboard() {
   const fleet = useApi(EP.fleet);
   useAutoReload(fleet.reload, 20000); // posisi GPS staf berubah terus
   const tx = useApi(EP.recentTx(8));
+  const spreadsheet = useApi(EP.spreadsheet);
+  useAutoReload(spreadsheet.reload, 30000);
 
   const hourly = useMemo(() => {
     if (!peak.data) return [];
@@ -198,7 +200,7 @@ export default function Dashboard() {
   );
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0">
         {header}
         <HowToRead id="ringkasan">
@@ -220,8 +222,9 @@ export default function Dashboard() {
         </HowToRead>
         <FilterBar />
 
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
+        <div className="mt-4 grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-5">
           <Kpi
+            reveal
             accent
             icon="wallet"
             label={
@@ -242,6 +245,8 @@ export default function Dashboard() {
             </p>
           </Kpi>
           <Kpi
+            reveal
+            revealDelay={60}
             icon="trendingUp"
             label={
               <Term hint="Pemasukan dikurangi modal bahan (HPP). Belum termasuk sewa, gaji, dan biaya lain.">
@@ -261,6 +266,8 @@ export default function Dashboard() {
             hintClass="text-muted"
           />
           <Kpi
+            reveal
+            revealDelay={120}
             icon="receipt"
             label={
               <Term hint="Berapa kali pelanggan membayar. Satu struk dihitung satu transaksi.">
@@ -272,6 +279,8 @@ export default function Dashboard() {
             hintClass="text-muted"
           />
           <Kpi
+            reveal
+            revealDelay={180}
             icon="coffee"
             label="Cup terjual"
             value={`${num(kpi.total_cups_sold)} Cup`}
@@ -279,6 +288,8 @@ export default function Dashboard() {
             hintClass="text-muted"
           />
           <Kpi
+            reveal
+            revealDelay={240}
             icon="alert"
             label={
               <Term hint="Sesi jualan (shift) satu gerobak dalam sehari yang jumlah cup atau uang setorannya tidak cocok dengan catatan penjualan. Sebaiknya dicek ke staf.">
@@ -300,6 +311,7 @@ export default function Dashboard() {
         ) : (
           <>
             <Card
+              reveal
               className="mt-4"
               title="Tren pemasukan harian"
               subtitle={`${num(trend.length)} hari • titik biru = hari hujan`}
@@ -366,8 +378,9 @@ export default function Dashboard() {
               </div>
             </Card>
 
-            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-2">
               <Card
+                reveal
                 title="Pemasukan per gerobak"
                 subtitle="Total pemasukan pada periode terpilih"
               >
@@ -417,6 +430,8 @@ export default function Dashboard() {
               </Card>
 
               <Card
+                reveal
+                revealDelay={60}
                 title="Jam paling ramai"
                 subtitle={`Puncak pukul ${topHour.hour}:00 (rata-rata ${topHour.cups} cup/jam)`}
               >
@@ -451,8 +466,9 @@ export default function Dashboard() {
               </Card>
             </div>
 
-            <div className="mt-4 grid gap-4 lg:grid-cols-3">
+            <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-3">
               <Card
+                reveal
                 title="Metode pembayaran"
                 subtitle="Dari transaksi yang tercatat metodenya"
               >
@@ -480,6 +496,8 @@ export default function Dashboard() {
                 )}
               </Card>
               <Card
+                reveal
+                revealDelay={60}
                 title="Hari tersibuk"
                 subtitle={`Rata-rata pemasukan per hari • ${bestDay.day} tertinggi`}
               >
@@ -520,6 +538,8 @@ export default function Dashboard() {
                 </div>
               </Card>
               <Card
+                reveal
+                revealDelay={120}
                 title="Dampak cuaca"
                 subtitle="Rata-rata pemasukan per hari"
               >
@@ -557,8 +577,9 @@ export default function Dashboard() {
           </>
         )}
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-2">
           <Card
+            reveal
             title="Peta lokasi jualan"
             subtitle="Di mana gerobak berjualan dan tempat mana yang paling laris"
             action={
@@ -569,6 +590,8 @@ export default function Dashboard() {
           </Card>
 
           <Card
+            reveal
+            revealDelay={60}
             title="Armada & izin tampil"
             subtitle={
               fl
@@ -623,8 +646,9 @@ export default function Dashboard() {
           </Card>
         </div>
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-2">
           <Card
+            reveal
             title="Top 5 menu terlaris"
             subtitle="Urut jumlah terjual • persen = sumbangan pemasukan"
             action={
@@ -665,6 +689,8 @@ export default function Dashboard() {
           </Card>
 
           <Card
+            reveal
+            revealDelay={60}
             title="Sesi jualan yang perlu dicek"
             subtitle="Selisih terbaru: stok cup beda ≥ 3 atau uang kas beda > Rp 30.000"
             action={
@@ -713,6 +739,7 @@ export default function Dashboard() {
         </div>
 
         <Card
+          reveal
           title="Transaksi terbaru"
           subtitle={
             tx.data
@@ -723,14 +750,57 @@ export default function Dashboard() {
           action={
             <div className="flex flex-wrap items-center gap-2">
               <button
+                type="button"
                 onClick={() =>
                   downloadCsv("transaksi-terbaru.csv", TX_COLUMNS, txRows)
                 }
                 disabled={!txRows.length}
                 className={btnGhost}
               >
-                <Icon name="download" size={14} /> Ekspor CSV
+                <Icon name="download" size={14} /> Unduh CSV
               </button>
+              {spreadsheet.data?.url ? (
+                <a
+                  href={spreadsheet.data.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={btnGhost}
+                >
+                  <Icon name="external" size={14} /> Spreadsheet utama
+                </a>
+              ) : (
+                <button type="button" disabled className={btnGhost}>
+                  <Icon name="external" size={14} /> Spreadsheet belum disetel
+                </button>
+              )}
+              <span
+                role={
+                  spreadsheet.error || spreadsheet.data?.last_error
+                    ? "alert"
+                    : "status"
+                }
+                aria-live="polite"
+                title={
+                  spreadsheet.data?.last_error ||
+                  spreadsheet.error ||
+                  undefined
+                }
+                className={`max-w-56 truncate text-xs ${
+                  spreadsheet.error || spreadsheet.data?.last_error
+                    ? "text-red"
+                    : "text-muted"
+                }`}
+              >
+                {spreadsheet.error
+                  ? "Status spreadsheet tidak tersedia"
+                  : spreadsheet.data?.last_error
+                    ? `Sinkronisasi gagal: ${spreadsheet.data.last_error}`
+                  : !spreadsheet.data?.sync_enabled
+                    ? "Sinkronisasi belum dikonfigurasi"
+                    : spreadsheet.data.pending_count > 0
+                      ? `${num(spreadsheet.data.pending_count)} transaksi menunggu sinkronisasi`
+                      : "Semua transaksi tersinkron"}
+              </span>
               <Link to="/admin/transaksi" className={btnGhost}>
                 Lihat semua
               </Link>

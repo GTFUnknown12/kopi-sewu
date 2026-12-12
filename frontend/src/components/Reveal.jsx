@@ -6,6 +6,7 @@ export default function Reveal({
   delay = 0,
   className = "",
   children,
+  repeat = false,
 }) {
   const ref = useRef(null);
   const [shown, setShown] = useState(false);
@@ -18,20 +19,22 @@ export default function Reveal({
       ([e]) => {
         if (e.isIntersecting) {
           setShown(true);
-          io.disconnect();
+          if (!repeat) io.disconnect();
+        } else if (repeat) {
+          setShown(false);
         }
       },
       { rootMargin: "0px 0px -8% 0px", threshold: 0.08 },
     );
     io.observe(el);
     return () => io.disconnect();
-  }, []);
+  }, [repeat]);
 
   return (
     <Tag
       ref={ref}
       style={{ "--d": `${delay}ms` }}
-      className={`reveal ${shown ? "in" : ""} ${className}`}
+      className={`reveal ${shown ? "in" : ""} ${repeat ? "reveal-repeat" : ""} ${className}`}
     >
       {children}
     </Tag>

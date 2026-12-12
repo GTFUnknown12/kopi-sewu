@@ -10,17 +10,20 @@ export default function FilterBar({ noCart = false }) {
   if (!f.range) return null;
   return (
     <div
-      className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl bg-white p-2.5 shadow-card"
+      className="mt-4 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl bg-white p-2.5 shadow-card"
       role="search"
       aria-label="Filter periode"
     >
-      <SegTabs
-        value={f.preset}
-        onChange={f.setPreset}
-        label="Periode"
-        options={PRESETS}
-      />
-      <div className="flex items-center gap-1.5 text-xs text-muted">
+      <div className="no-scrollbar min-w-0 max-w-full overflow-x-auto">
+        <SegTabs
+          value={f.preset}
+          onChange={f.setPreset}
+          label="Periode"
+          options={PRESETS}
+          className="w-max"
+        />
+      </div>
+      <div className="flex max-w-full items-center gap-1.5 text-xs text-muted">
         <input
           type="date"
           aria-label="Tanggal mulai"
@@ -46,7 +49,7 @@ export default function FilterBar({ noCart = false }) {
       {!noCart && (
         <select
           aria-label="Gerobak"
-          className={`${field} ml-auto`}
+          className={`${field} ml-auto max-w-full`}
           value={f.cart}
           onChange={(e) => f.setCart(e.target.value)}
         >

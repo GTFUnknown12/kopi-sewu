@@ -19,6 +19,7 @@ export const EP = {
   stockAdvice: "/dashboard/stock-advice",
   // Operasional admin (DB)
   fleet: "/admin/fleet",
+  spreadsheet: "/admin/spreadsheet",
   cartAuth: (cartId) => `/admin/carts/${cartId}/authorization`,
   recentTx: (limit = 8) => `/admin/transactions/recent?limit=${limit}`,
   transactions: "/admin/transactions",
@@ -29,7 +30,7 @@ export const EP = {
   adminMenuItem: (id) => `/admin/menu/${id}`,
   staffAccounts: "/admin/staff",
   staffAccount: (userId) => `/admin/staff/${userId}`,
-  // Portal staf (bukan bagian admin): menu sudah live; lokasi & simpan transaksi masih placeholder di lib/staffData.js
+  // Portal staf (bukan bagian admin): lokasi master dipakai internal, tidak menjadi pilihan UI.
   menu: "/menu",
   locationList: "/locations",
   posTransactions: "/transactions",
@@ -114,6 +115,13 @@ export const REGISTRY = [
     EP.fleet,
     "Ringkasan, Gerobak & Staf",
     "carts, users, shifts, transactions",
+  ),
+  live(
+    "spreadsheet",
+    "GET",
+    EP.spreadsheet,
+    "Ringkasan: tautan dan sinkronisasi Google Sheets",
+    "transaction_spreadsheet_sync",
   ),
   live(
     "cartAuth",

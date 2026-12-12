@@ -11,12 +11,16 @@ import {
 } from "react-leaflet";
 import { ringkas, rupiah } from "../../lib/format.js";
 import { agoLabel } from "../../lib/liveCarts.js";
+import { getAdminCartPosition } from "../../lib/adminMap.js";
 
 function Fit({ points }) {
   const map = useMap();
   useEffect(() => {
-    if (points.length)
-      map.fitBounds(points, { padding: [32, 32], maxZoom: 14 });
+    if (!points.length) return;
+    const bounds = L.latLngBounds(points);
+    const currentBounds = map.getBounds();
+    if (!currentBounds.isValid() || !currentBounds.contains(bounds))
+      map.fitBounds(bounds, { padding: [32, 32], maxZoom: 14 });
   }, [map, points]);
   return null;
 }
@@ -108,7 +112,25 @@ export default function AdminMap({ locations, carts = [] }) {
   );
   const max = Math.max(1, ...locations.map((l) => l.total_revenue_idr));
   const total = locations.reduce((a, l) => a + l.total_revenue_idr, 0) || 1;
-  const live = carts.filter((c) => c.status === "aktif");
+  const live = useMemo(
+    () => carts.filter((c) => c.status === "aktif"),
+    [carts],
+  );
+  const cartPositions = useMemo(
+    () =>
+      live.map((cart) => ({
+        cart,
+        position: getAdminCartPosition(cart, locations),
+      })),
+    [live, locations],
+  );
+  const fitPoints = useMemo(
+    () => [
+      ...pts,
+      ...cartPositions.flatMap(({ position }) => (position ? [position] : [])),
+    ],
+    [pts, cartPositions],
+  );
   return (
     <>
       <div className="h-72 overflow-hidden rounded-2xl ring-1 ring-line sm:h-80">
@@ -123,7 +145,7 @@ export default function AdminMap({ locations, carts = [] }) {
             attribution="&copy; OpenStreetMap"
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          <Fit points={pts} />
+          <Fit points={fitPoints} />
           {ranked.map((l, i) => (
             <Marker
               key={l.location_id}
@@ -152,27 +174,21 @@ export default function AdminMap({ locations, carts = [] }) {
               </Popup>
             </Marker>
           ))}
-          {live.map((c) => {
-            const pos =
-              c.current_latitude != null
-                ? [c.current_latitude, c.current_longitude]
-                : null;
-            const loc =
-              pos ?? locations.find((l) => l.location_name === c.location_name);
-            const center = Array.isArray(loc)
-              ? loc
-              : loc
-                ? [loc.latitude, loc.longitude]
-                : null;
+          {cartPositions.map(({ cart: c, position: pos }) => {
+            const hasGps =
+              c.current_latitude != null &&
+              c.current_longitude != null &&
+              Number.isFinite(Number(c.current_latitude)) &&
+              Number.isFinite(Number(c.current_longitude));
             const at = WIB_MS(c.last_updated_at);
-            const fresh = pos && at != null && Date.now() - at < GPS_FRESH_MS;
-            return center ? (
+            const fresh = hasGps && at != null && Date.now() - at < GPS_FRESH_MS;
+            return pos ? (
               <CircleMarker
                 key={c.cart_id}
-                center={center}
+                center={pos}
                 radius={7}
                 pathOptions={{
-                  color: !pos || fresh ? "#27AE60" : "#9a8a80",
+                  color: !hasGps || fresh ? "#27AE60" : "#9a8a80",
                   weight: 3,
                   fillColor: "#3E2723",
                   fillOpacity: 1,
@@ -180,7 +196,7 @@ export default function AdminMap({ locations, carts = [] }) {
               >
                 <Tooltip permanent direction="top" offset={[0, -6]}>
                   {c.cart_name}
-                  {pos && at != null && (
+                  {hasGps && at != null && (
                     <span className="block text-[10px] font-normal">
                       {fresh ? "GPS live" : `GPS ${agoLabel(at)}`}
                     </span>

@@ -31,7 +31,7 @@ export function buildPublicCarts(
     if (!r.is_authorized) continue;
     const hasGps =
       num(r.current_latitude) !== null && num(r.current_longitude) !== null;
-    const open = !!r.is_active && !dayClosed && hasGps;
+    const open = !!r.shift_start && !dayClosed;
     let lat,
       lng,
       source,
@@ -85,12 +85,14 @@ export async function fetchPublicCarts(q, opts) {
             hl.latitude AS home_lat, hl.longitude AS home_lng,
             cl.location_name AS cur_name, cl.area AS cur_area,
             cl.latitude AS cur_lat, cl.longitude AS cur_lng,
-            (SELECT s.start_time::text FROM shifts s
-              WHERE s.cart_id = c.cart_id AND s.status = 'aktif'
-              ORDER BY s.start_time DESC LIMIT 1) AS shift_start
+            active_shift.shift_start
        FROM carts c
-       JOIN locations hl ON hl.location_id = c.home_location_id
+       LEFT JOIN locations hl ON hl.location_id = c.home_location_id
        LEFT JOIN locations cl ON cl.location_id = c.current_location_id
+       LEFT JOIN (
+         SELECT cart_id, MAX(start_time)::text AS shift_start
+           FROM shifts WHERE status = 'aktif' GROUP BY cart_id
+       ) active_shift ON active_shift.cart_id = c.cart_id
       WHERE c.is_authorized = TRUE
       ORDER BY c.cart_id`,
   );

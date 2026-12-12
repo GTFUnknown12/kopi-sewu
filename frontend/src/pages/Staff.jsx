@@ -3,15 +3,14 @@ import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../lib/auth.jsx";
 import { useResource } from "../lib/adminData.js";
 import {
-  LOCATIONS_PLACEHOLDER,
   MENU_PLACEHOLDER,
   endShift,
   getCurrentShift,
   getDayTransactions,
+  getStaffLocations,
   jamWib,
   localTxId,
   startShift,
-  moveShift,
   submitTransaction,
   tanggalPanjang,
   toList,
@@ -54,6 +53,39 @@ const DEMO_USER = {
   role: "staff",
   assigned_cart_id: "CRT-01",
 };
+const DEMO_CART = {
+  cart_name: "Gerobak Sewu 01",
+  default_mode: "mangkal",
+  home_location_id: "LOC-02",
+  home_location_name: "Tiban Centre (Jl. Gajah Mada)",
+  unit_type: "gerobak_keliling",
+};
+
+function nearestLocationId(locations, coordinates) {
+  if (!coordinates) return null;
+  const valid = locations.filter(
+    (location) =>
+      Number.isFinite(Number(location.latitude)) &&
+      Number.isFinite(Number(location.longitude)),
+  );
+  if (!valid.length) return null;
+  const radians = (value) => (value * Math.PI) / 180;
+  const distance = (location) => {
+    const lat = Number(location.latitude);
+    const lng = Number(location.longitude);
+    const dLat = radians(lat - coordinates.latitude);
+    const dLng = radians(lng - coordinates.longitude);
+    const h =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(radians(coordinates.latitude)) *
+        Math.cos(radians(lat)) *
+        Math.sin(dLng / 2) ** 2;
+    return 6371000 * 2 * Math.asin(Math.sqrt(h));
+  };
+  return valid.reduce((nearest, location) =>
+    !nearest || distance(location) < distance(nearest) ? location : nearest,
+  ).location_id;
+}
 
 /** Biarkan konten sampai ke area notch/poni HP hanya selama halaman staf terbuka (admin tidak terpengaruh). */
 function useViewportCover() {
@@ -92,20 +124,10 @@ export default function StaffPortal() {
     useResource("/menu", MENU_PLACEHOLDER),
     "Daftar menu",
   );
-  const locRes = realOnly(
-    useResource("/locations", LOCATIONS_PLACEHOLDER),
-    "Daftar lokasi",
-  );
   const menu = useMemo(() => toList(menuRes.data, "menu"), [menuRes.data]);
-  const locations = useMemo(
-    () => toList(locRes.data, "locations"),
-    [locRes.data],
-  );
 
   const [view, setView] = useState("kasir"); // "kasir" | "riwayat"
   const [previewActive, setPreviewActive] = useState(false);
-  const [moving, setMoving] = useState(false);
-  const [locationId, setLocationId] = useState("");
   const [sheet, setSheet] = useState(null); // "start" | "end"
   const [sheetBusy, setSheetBusy] = useState(false);
   const [sheetError, setSheetError] = useState("");
@@ -125,8 +147,11 @@ export default function StaffPortal() {
   // Status shift & transaksi hari ini berasal dari SERVER (satu-satunya sumber kebenaran).
   const skipNet = !user || preview;
   const shiftRes = useRemote(getCurrentShift, [], { skip: skipNet });
+  const locationsRes = useRemote(getStaffLocations, [], { skip: skipNet });
   const snap = shiftRes.data;
   const activeShift = snap?.shift ?? null;
+  const cart = snap?.cart ?? (preview ? DEMO_CART : null);
+  const fixedLocation = cart?.unit_type === "outlet_tetap";
   const today = snap?.wib?.date;
   const dayRes = useRemote(() => getDayTransactions(today), [today], {
     skip: skipNet || !today,
@@ -135,11 +160,6 @@ export default function StaffPortal() {
   const active = preview ? previewActive : !!activeShift;
   const reloadShift = shiftRes.reload;
   const reloadDay = dayRes.reload;
-
-  // Lokasi mengikuti shift yang berjalan (terkunci selama shift aktif).
-  useEffect(() => {
-    if (activeShift) setLocationId(activeShift.location_id);
-  }, [activeShift?.shift_id, activeShift?.location_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Jam closing terlewati saat halaman terbuka: muat ulang agar status kunci mengikuti server.
   useEffect(() => {
@@ -217,8 +237,8 @@ export default function StaffPortal() {
   );
 
   // Selama shift aktif, posisi GPS dikirim terus ke server -> tampil live di peta customer.
-  const { gps, refresh: updateGps } = useLocationSharing({
-    enabled: !!activeShift && !preview && !clock?.closed,
+  const { gps, coordinates, refresh: updateGps } = useLocationSharing({
+    enabled: !!activeShift && !preview && !fixedLocation && !clock?.closed,
     onDenied: () => setDeniedOpen(true),
     onShiftGone: () => {
       reloadShift();
@@ -231,16 +251,16 @@ export default function StaffPortal() {
   const visible = menu.filter((m) => cat === "Semua" || m.category === cat);
   const cartName = !user.assigned_cart_id
     ? "Gerobak"
-    : user.assigned_cart_id === "CRT-00"
+    : fixedLocation
       ? "Outlet"
       : `Gerobak ${user.assigned_cart_id.replace("CRT-", "")}`;
 
   const save = async () => {
-    if (!active || !locationId) {
+    if (!active) {
       setInvalid(true);
       setBanner({
         kind: "error",
-        text: "Aktifkan status & pilih lokasi dulu!",
+        text: "Mulai shift terlebih dahulu untuk mencatat transaksi.",
       });
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
@@ -258,7 +278,7 @@ export default function StaffPortal() {
     try {
       const payload = {
         mode,
-        location_id: locationId,
+        location_id: activeShift?.location_id,
         payment_method: payment,
         items: lines.map(({ menu_id, qty: q }) => ({ menu_id, qty: q })),
       };
@@ -297,8 +317,9 @@ export default function StaffPortal() {
   };
 
   const notify = (kind, text) => setBanner({ kind, text });
-  const locationName =
-    locations.find((l) => l.location_id === locationId)?.location_name ?? "";
+  const locationName = fixedLocation
+    ? cart?.home_location_name ?? "Lokasi outlet belum diatur"
+    : "Lokasi diambil dari GPS";
 
   const toggleShift = (on) => {
     if (sheetBusy) return;
@@ -309,12 +330,6 @@ export default function StaffPortal() {
     }
     setSheetError("");
     if (on) {
-      if (!locationId) {
-        setInvalid(true);
-        setBanner({ kind: "error", text: "Pilih lokasi mangkal dulu!" });
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        return;
-      }
       if (clock?.closed) {
         setBanner({
           kind: "error",
@@ -327,31 +342,31 @@ export default function StaffPortal() {
     } else if (activeShift) setSheet("end");
   };
 
-  const changeLocation = async (nextId) => {
-    if (!activeShift || preview) {
-      setLocationId(nextId);
-      if (nextId) setInvalid(false);
-      return;
-    }
-    if (!nextId || moving || activeShift.mode_operasi !== "keliling") return;
-    setMoving(true);
-    try {
-      await moveShift(activeShift.shift_id, nextId);
-      setLocationId(nextId);
-      notify("success", "Lokasi berjualan diperbarui.");
-    } catch (e) {
-      notify("error", e.message);
-    } finally {
-      setMoving(false);
-      reloadShift();
-    }
-  };
-
   const submitStart = async (inputs) => {
     setSheetBusy(true);
     setSheetError("");
     try {
-      await startShift({ ...inputs, location_id: locationId });
+      const locationInputs =
+        !fixedLocation && coordinates
+          ? {
+              latitude: coordinates.latitude,
+              longitude: coordinates.longitude,
+            }
+          : {};
+      const locationId = fixedLocation
+        ? (cart?.home_location_id ??
+          toList(locationsRes.data, "locations")[0]?.location_id)
+        : (nearestLocationId(
+            toList(locationsRes.data, "locations"),
+            coordinates,
+          ) ??
+          cart?.home_location_id ??
+          toList(locationsRes.data, "locations")[0]?.location_id);
+      await startShift({
+        ...inputs,
+        ...(locationId ? { location_id: locationId } : {}),
+        ...locationInputs,
+      });
       setSheet(null);
       setBanner({ kind: "success", text: "Shift dimulai. Selamat jualan!" });
       reloadShift();
@@ -461,7 +476,7 @@ export default function StaffPortal() {
           />
         ) : (
           <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-5">
-            <div className="space-y-3 lg:sticky lg:top-20 lg:space-y-4">
+            <div className="min-w-0 space-y-3 lg:sticky lg:top-20 lg:space-y-4">
               <StatusCard
                 active={active}
                 invalid={invalid && !active}
@@ -472,25 +487,11 @@ export default function StaffPortal() {
                   Mode {activeShift.mode_operasi} · Dibawa {activeShift.cup_dibawa} cup dan {activeShift.botol_dibawa ?? 0} botol
                 </p>
               )}
-              {locRes.error && (
-                <p
-                  role="alert"
-                  className="rounded-xl bg-red-soft p-3 text-sm font-semibold text-red"
-                >
-                  {locRes.error}
-                </p>
-              )}
               <LocationCard
-                locations={locations}
-                locationId={locationId}
-                onLocation={changeLocation}
-                moving={moving}
-                roaming={!preview && activeShift?.mode_operasi === "keliling"}
+                fixedLocation={fixedLocation}
+                locationName={locationName}
                 gps={gps}
                 onUpdateGps={updateGps}
-                invalid={invalid && !locationId}
-                isPlaceholder={locRes.isPlaceholder}
-                locked={!preview && !!activeShift && (activeShift.mode_operasi !== "keliling" || clock?.closed)}
               />
               <div className="hidden lg:block">
                 <ShiftSummary
@@ -502,7 +503,7 @@ export default function StaffPortal() {
               </div>
             </div>
 
-            <div className="space-y-3 lg:space-y-4">
+            <div className="min-w-0 space-y-3 lg:space-y-4">
               <section className="rounded-2xl bg-white p-3 shadow-card xs:p-3.5 sm:p-5">
                 <div className="mb-3 flex items-center justify-between gap-2 px-0.5">
                   <div className="flex items-center gap-2 text-sm font-bold text-espresso">
@@ -577,7 +578,7 @@ export default function StaffPortal() {
               disabled={
                 saving ||
                 !!clock?.closed ||
-                (totalQty === 0 && active && !!locationId)
+                (totalQty === 0 && active)
               }
               className="bg-gradient-amber h-12 shrink-0 rounded-xl px-4 text-[15px] font-bold text-white shadow-cta transition active:scale-[.97] disabled:opacity-50 xs:px-6"
             >
@@ -589,8 +590,9 @@ export default function StaffPortal() {
 
       {sheet === "start" && (
         <StartShiftSheet
-          defaultMode={snap?.cart?.default_mode}
+          defaultMode={cart?.default_mode}
           locationName={locationName}
+          fixedLocation={fixedLocation}
           busy={sheetBusy}
           error={sheetError}
           onSubmit={submitStart}

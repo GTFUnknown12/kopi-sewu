@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Card from "../../components/Card.jsx";
 import Kpi from "../../components/Kpi.jsx";
+import Reveal from "../../components/Reveal.jsx";
 import StaffAccounts from "../../components/StaffAccounts.jsx";
 import CartAuthToggle from "../../components/admin/CartAuthToggle.jsx";
 import { EmptyState } from "../../components/admin/bits.jsx";
@@ -27,6 +28,14 @@ function CartCard({ c, dayLabel, onChanged }) {
   const [label, tone] = STATUS[c.status] ?? STATUS.offline;
   const pct =
     Math.min(100, Math.round((c.cups_sold_today / c.cup_capacity) * 100)) || 0;
+  const hasGps =
+    c.current_latitude != null &&
+    c.current_longitude != null &&
+    Number.isFinite(Number(c.current_latitude)) &&
+    Number.isFinite(Number(c.current_longitude));
+  const locationText = hasGps
+    ? `${Number(c.current_latitude).toFixed(5)}, ${Number(c.current_longitude).toFixed(5)}`
+    : (c.location_name ?? "Belum ada lokasi");
   return (
     <section className="rounded-2xl bg-white p-4 shadow-card sm:p-5">
       <div className="flex items-start justify-between gap-2">
@@ -47,8 +56,8 @@ function CartCard({ c, dayLabel, onChanged }) {
           : `Tidak ada shift ${dayLabel}`}
       </p>
       <p className="text-xs text-muted">
-        {c.location_live ? "Lokasi: " : "Lokasi terakhir: "}
-        {c.location_name ?? "Belum ada lokasi"}
+        {hasGps ? "GPS staf: " : c.location_live ? "Lokasi: " : "Lokasi terakhir: "}
+        {locationText}
       </p>
       <div className="mt-4 flex items-baseline justify-between text-xs">
         <span className="text-muted">Terjual / kapasitas</span>
@@ -212,13 +221,19 @@ export default function Fleet() {
       )}
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {carts.map((c) => (
-          <CartCard
+        {carts.map((c, index) => (
+          <Reveal
             key={c.cart_id}
-            c={c}
-            dayLabel={dayLabel}
-            onChanged={fleet.reload}
-          />
+            repeat
+            delay={Math.min(index * 60, 240)}
+            className="min-w-0"
+          >
+            <CartCard
+              c={c}
+              dayLabel={dayLabel}
+              onChanged={fleet.reload}
+            />
+          </Reveal>
         ))}
       </div>
 

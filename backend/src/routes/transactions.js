@@ -4,7 +4,7 @@ import { env } from "../config/env.js";
 import { query, withTransaction, retryOnConflict } from "../db/pool.js";
 import { now } from "../lib/clock.js";
 import { httpError } from "../lib/httpError.js";
-import { parseBody, oneOf, optOneOf, text } from "../lib/validate.js";
+import { parseBody, oneOf, optOneOf } from "../lib/validate.js";
 import {
   wibParts,
   closingInfo,
@@ -22,6 +22,7 @@ import {
   closeStaleShifts,
   findActiveShift,
 } from "../lib/shiftQueries.js";
+import { queueSpreadsheetSync } from "../lib/spreadsheetSync.js";
 
 // Transaksi harian staf. Semua rute butuh token role staff dan HANYA menyentuh gerobak
 // milik staf itu (assigned_cart_id dari DB).
@@ -35,7 +36,6 @@ const PAYMENTS = ["Tunai", "QRIS"];
 
 const createSchema = z.object({
   mode: optOneOf("Mode", ["satuan", "batch"]),
-  location_id: text("Lokasi berjualan", 10),
   payment_method: oneOf("Metode pembayaran", PAYMENTS),
 });
 
@@ -183,14 +183,6 @@ router.post("/", async (req, res, next) => {
             "Mulai shift dulu sebelum mencatat transaksi.",
           );
         }
-        if (body.location_id !== shift.location_id) {
-          throw httpError(
-            409,
-            "LOCATION_MISMATCH",
-            "Lokasi berbeda dengan shift yang sedang berjalan. Selesaikan shift untuk pindah lokasi.",
-          );
-        }
-
         const lines = planNewLines(items, await loadMenu(q));
         const last = await q(
           `SELECT transaction_id FROM transactions
@@ -226,6 +218,7 @@ router.post("/", async (req, res, next) => {
               l.order_type,
             ],
           );
+          await queueSpreadsheetSync(q, id);
           ids.push(id);
         }
         return {
@@ -342,6 +335,7 @@ router.patch("/:id", async (req, res, next) => {
         before: snapshot(tx),
         after: snapshot(nx),
       });
+      await queueSpreadsheetSync(q, tx.transaction_id);
       return { changed: true, row: present({ ...tx, ...nx }, w) };
     });
     res.json(out);
@@ -366,6 +360,7 @@ router.delete("/:id", async (req, res, next) => {
         before: snapshot(tx),
         after: null,
       });
+      await queueSpreadsheetSync(q, tx.transaction_id);
       return { transaction_id: tx.transaction_id, deleted: true };
     });
     res.json(out);
