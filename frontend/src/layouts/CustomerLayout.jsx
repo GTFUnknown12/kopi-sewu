@@ -38,9 +38,7 @@ export default function CustomerLayout({
               </p>
             </div>
             <div>
-              <h4 className="text-[11px] font-bold uppercase tracking-widest text-amber">
-                Jam & Bayar
-              </h4>
+              <h4 className="text-sm font-bold text-cream">Jam & pembayaran</h4>
               <ul className="mt-3 space-y-2 text-sm text-espresso-muted">
                 <li className="flex items-center gap-2">
                   <Icon name="clock" size={15} /> {OPERATIONAL_INFO.hours}
@@ -52,15 +50,13 @@ export default function CustomerLayout({
               </ul>
             </div>
             <div>
-              <h4 className="text-[11px] font-bold uppercase tracking-widest text-amber">
-                Untuk Tim
-              </h4>
+              <h4 className="text-sm font-bold text-cream">Untuk tim</h4>
               <Link
                 to="/login"
                 className="mt-3 inline-flex h-10 items-center gap-2 rounded-full border border-espresso-line bg-espresso-raised px-4 text-[13px] font-semibold transition-colors hover:border-amber"
               >
                 <Icon name="login" size={15} className="text-amber" /> Portal
-                Staf
+                staf
               </Link>
             </div>
           </div>
