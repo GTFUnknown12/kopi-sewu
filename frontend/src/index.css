@@ -257,7 +257,7 @@ h3,
   );
 }
 .stage-chip {
-  opacity: clamp(0, calc((var(--e) - 0.55) * 2.6), 1);
+  opacity: clamp(0, calc((var(--e) - 0.25) * 2.6), 1);
   transform: translate3d(0, calc((1 - var(--e)) * 20px), 0);
 }
 @keyframes cup-in {
@@ -329,5 +329,61 @@ h3,
   }
   .reveal.reveal-card.in {
     transform: none;
+  }
+}
+
+/* ───────────── Hero HP: satu layar penuh, lalu geser "menempel" ke panel berikutnya ─────────────
+   4.75rem = tinggi navbar / ruang navigasi bawah. Memakai scroll-snap bawaan browser.
+   Layar yang sangat pendek (mis. HP posisi miring) tidak dipaksa satu layar. */
+@media (max-width: 47.99rem) and (min-height: 540px) {
+  html:has(.hero-screen) {
+    scroll-snap-type: y proximity;
+  }
+  .hero-screen {
+    min-height: calc(100svh - 4.75rem);
+    padding-bottom: 4.75rem;
+    scroll-snap-align: start;
+    scroll-margin-top: 5rem;
+  }
+  .hero-next {
+    scroll-snap-align: start;
+    scroll-margin-top: 4.75rem;
+  }
+}
+/* Di HP gambar promo diam: tidak ikut miring / membesar saat di-scroll */
+@media (max-width: 47.99rem) {
+  .stage-parallax,
+  .stage-cup,
+  .stage-img,
+  .stage-arch-back,
+  .stage-chip {
+    transform: none;
+    opacity: 1;
+  }
+}
+/* HP pendek: rapatkan jarak supaya seluruh layar utama tetap muat */
+@media (max-width: 47.99rem) and (max-height: 700px) {
+  .hero-card {
+    padding-block: 1rem;
+  }
+  .hero-card p {
+    display: none;
+  }
+  .hero-card .hero-actions {
+    margin-top: 0.75rem;
+  }
+  .hero-card .hero-actions > * {
+    height: 2.75rem;
+  }
+}
+@keyframes hero-cup-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-cup {
+    animation: hero-cup-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
 }

@@ -152,7 +152,7 @@ export default function HeroDrinkShowcase({ menus = [], onSelectMenu }) {
   return (
     <div
       ref={stageRef}
-      className="stage relative mx-auto w-full max-w-[400px] lg:max-w-[460px]"
+      className="stage relative mx-auto w-full max-w-[400px] max-md:max-w-[clamp(10rem,calc(100svh-31rem),100%)] lg:max-w-[460px]"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -160,74 +160,76 @@ export default function HeroDrinkShowcase({ menus = [], onSelectMenu }) {
       onKeyDown={onKeyDown}
     >
       <div className="stage-parallax relative">
-        {/* Kartu kotak membulat: bayangan oranye di belakang memberi kedalaman */}
-        <div className="stage-arch-back absolute inset-0 translate-x-2 translate-y-2 rounded-[2rem] bg-gradient-amber opacity-80 sm:translate-x-3 sm:translate-y-3" />
+        <div className="relative">
+          {/* Kartu kotak membulat: bayangan oranye di belakang memberi kedalaman */}
+          <div className="stage-arch-back absolute inset-0 translate-x-2 translate-y-2 rounded-[2rem] bg-gradient-amber opacity-80 sm:translate-x-3 sm:translate-y-3" />
 
-        <div
-          className="relative aspect-square overflow-hidden rounded-[2rem] bg-gradient-to-b from-[#fff3e4] to-[#f3d9bc] shadow-float touch-pan-y"
-          onTouchStart={onTouchStart}
-          onTouchEnd={onTouchEnd}
-        >
-          {/* Transform dipasang di tiap <img>, bukan di pembungkus: pembungkus bertransform
-              memutus mix-blend-multiply sehingga latar putih foto tidak melebur ke bingkai. */}
-          <div className="absolute inset-0">
-            {!active ? (
-              <CupArt className="stage-cup absolute inset-0 m-auto h-[68%]" />
-            ) : (
-              <>
-                {!loaded.has(active.menu_id) && (
-                  <CupArt className="stage-cup absolute inset-0 m-auto h-[62%] opacity-50" />
-                )}
-                {slides.map((m, i) =>
-                  i === current || i === next ? (
-                    <img
-                      key={m.menu_id}
-                      src={m.image_url}
-                      alt={i === current ? m.menu_name : ""}
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      draggable="false"
-                      onLoad={() => markLoaded(m.menu_id)}
-                      onError={() => markFailed(m.menu_id)}
-                      className={`stage-img absolute inset-0 size-full object-contain px-6 pb-10 pt-10 mix-blend-multiply transition-opacity duration-700 sm:px-8 ${
-                        i === current && loaded.has(m.menu_id)
-                          ? "opacity-100"
-                          : "opacity-0"
-                      }`}
-                    />
-                  ) : null,
-                )}
-              </>
-            )}
+          <div
+            className="relative aspect-square overflow-hidden rounded-[2rem] bg-gradient-to-b from-[#fff3e4] to-[#f3d9bc] shadow-float touch-pan-y"
+            onTouchStart={onTouchStart}
+            onTouchEnd={onTouchEnd}
+          >
+            {/* Transform dipasang di tiap <img>, bukan di pembungkus: pembungkus bertransform
+                memutus mix-blend-multiply sehingga latar putih foto tidak melebur ke bingkai. */}
+            <div className="absolute inset-0">
+              {!active ? (
+                <CupArt className="stage-cup absolute inset-0 m-auto h-[68%]" />
+              ) : (
+                <>
+                  {!loaded.has(active.menu_id) && (
+                    <CupArt className="stage-cup absolute inset-0 m-auto h-[62%] opacity-50" />
+                  )}
+                  {slides.map((m, i) =>
+                    i === current || i === next ? (
+                      <img
+                        key={m.menu_id}
+                        src={m.image_url}
+                        alt={i === current ? m.menu_name : ""}
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        draggable="false"
+                        onLoad={() => markLoaded(m.menu_id)}
+                        onError={() => markFailed(m.menu_id)}
+                        className={`stage-img absolute inset-0 size-full object-contain px-6 pb-10 pt-10 mix-blend-multiply transition-opacity duration-700 sm:px-8 ${
+                          i === current && loaded.has(m.menu_id)
+                            ? "opacity-100"
+                            : "opacity-0"
+                        }`}
+                      />
+                    ) : null,
+                  )}
+                </>
+              )}
+            </div>
           </div>
-
-          {/* Harga & tombol detail: menempel di sudut kanan bawah bingkai */}
-          {active && (
-            <button
-              key={active.menu_id}
-              type="button"
-              onClick={() => onSelectMenu?.(active)}
-              aria-live="polite"
-              className="stage-chip absolute bottom-0 right-0 flex max-w-[66%] items-center gap-3 rounded-tl-[1.5rem] bg-espresso py-3 pl-5 pr-4 text-left transition active:brightness-110 focus-visible:outline-2 focus-visible:outline-amber focus-visible:-outline-offset-2"
-            >
-              <span className="min-w-0 leading-tight">
-                <span className="block truncate text-[13px] font-semibold text-espresso-muted">
-                  {active.menu_name}
-                </span>
-                <span className="block text-[15px] font-extrabold tabular-nums text-amber">
-                  {rupiah(active.price)}
-                </span>
-              </span>
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-amber text-white">
-                <Icon name="arrowRight" size={15} />
-              </span>
-            </button>
-          )}
         </div>
+
+        {/* Harga & tombol detail: di HP di bawah gambar, di layar lebar menempel di sudut kanan bawah */}
+        {active && (
+          <button
+            key={active.menu_id}
+            type="button"
+            onClick={() => onSelectMenu?.(active)}
+            aria-live="polite"
+            className="stage-chip relative mx-auto mt-4 flex w-fit max-w-full items-center gap-3 rounded-full bg-white/10 py-2 pl-5 pr-2 ring-1 ring-white/15 md:absolute md:bottom-0 md:right-0 md:mt-0 md:max-w-[66%] md:rounded-none md:rounded-br-[2rem] md:rounded-tl-[1.5rem] md:bg-espresso md:py-3 md:pr-4 md:ring-0 text-left transition active:brightness-110 focus-visible:outline-2 focus-visible:outline-amber focus-visible:-outline-offset-2"
+          >
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-[13px] font-semibold text-espresso-muted">
+                {active.menu_name}
+              </span>
+              <span className="block text-[15px] font-extrabold tabular-nums text-amber">
+                {rupiah(active.price)}
+              </span>
+            </span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-amber text-white">
+              <Icon name="arrowRight" size={15} />
+            </span>
+          </button>
+        )}
 
         <BrandMark
           size={112}
-          className="pointer-events-none absolute -bottom-4 -left-3 size-[84px] drop-shadow-lg sm:-bottom-5 sm:-left-5 sm:size-[104px]"
+          className="pointer-events-none absolute -bottom-4 -left-3 max-md:hidden size-[84px] drop-shadow-lg sm:-bottom-5 sm:-left-5 sm:size-[104px]"
         />
       </div>
 
